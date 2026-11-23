@@ -1,0 +1,192 @@
+// Ejecutores de las herramientas del asistente contra un puerto de Nortex.
+//
+// Reglas:
+// - Toda escritura pasa primero por el candado de tenant Demo.
+// - Toda escritura se confirma RELEYENDO desde Nortex; si la relectura no
+//   coincide, el ejecutor lanza VerificacionFallida en vez de decir «listo».
+// - Las respuestas son deterministas, en español neutro y cortas: confirmar y
+//   ejecutar no gastan una sola llamada al modelo.
+
+import { assertDemo } from './nortex-demo.js';
+
+export class ArgumentosInvalidos extends Error {
+  constructor(mensaje) {
+    super(mensaje);
+    this.name = 'ArgumentosInvalidos';
+    this.code = 'ARGUMENTOS_INVALIDOS';
+  }
+}
+
+export class VerificacionFallida extends Error {
+  constructor(mensaje) {
+    super(mensaje);
+    this.name = 'VerificacionFallida';
+    this.code = 'VERIFICACION_FALLIDA';
+  }
+}
+
+/** C$1,234.50 */
+export function cordobas(monto) {
+  return `C$${Number(monto).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function texto(valor, campo) {
+  if (typeof valor !== 'string' || valor.trim() === '') {
+    throw new ArgumentosInvalidos(`Falta «${campo}».`);
+  }
+  return valor.trim();
+}
+
+function numero(valor, campo, { positivo = false } = {}) {
+  if (typeof valor !== 'number' || !Number.isFinite(valor) || valor < 0 || (positivo && valor === 0)) {
+    throw new ArgumentosInvalidos(`«${campo}» debe ser un número ${positivo ? 'mayor que cero' : 'válido'}.`);
+  }
+  return valor;
+}
+
+function iguales(a, b) {
+  return Math.abs(Number(a) - Number(b)) < 0.005;
+}
+
+function mismoNombre(a, b) {
+  const n = (s) => String(s ?? '').trim().toLowerCase();
+  return n(a) === n(b);
+}
+
+// ── Validación (sin tocar Nortex): se corre al proponer y al ejecutar ──────
+
+const VALIDAR = {
+  ventas_de_hoy: () => ({}),
+  agregar_producto: (a) => ({
+    nombre: texto(a.nombre, 'nombre'),
+    precio: numero(a.precio, 'precio', { positivo: true }),
+    stock_inicial: a.stock_inicial === undefined ? 0 : numero(a.stock_inicial, 'unidades'),
+  }),
+  registrar_venta: (a) => {
+    if (!Array.isArray(a.items) || a.items.length === 0) throw new ArgumentosInvalidos('Falta qué se vendió.');
+    return {
+      items: a.items.map((i) => ({
+        producto: texto(i?.producto, 'producto'),
+        cantidad: numero(i?.cantidad, 'cantidad', { positivo: true }),
+      })),
+      forma_pago: a.forma_pago ?? 'efectivo',
+    };
+  },
+  anotar_fiado: (a) => ({
+    cliente: texto(a.cliente, 'cliente'),
+    monto: numero(a.monto, 'monto', { positivo: true }),
+    ...(a.concepto ? { concepto: String(a.concepto) } : {}),
+  }),
+};
+
+export function soportada(nombre) {
+  return Object.hasOwn(VALIDAR, nombre);
+}
+
+export function validar(nombre, args) {
+  if (!soportada(nombre)) throw new ArgumentosInvalidos(`Todavía no sé hacer «${nombre}».`);
+  return VALIDAR[nombre](args ?? {});
+}
+
+/** Pregunta de confirmación que se le muestra al dueño antes de escribir. */
+export function describirAccion(nombre, args) {
+  const a = validar(nombre, args);
+  switch (nombre) {
+    case 'agregar_producto':
+      return `Voy a agregar ${a.nombre} a ${cordobas(a.precio)} con ${a.stock_inicial} unidades. ¿Confirma? (sí/no)`;
+    case 'registrar_venta': {
+      const detalle = a.items.map((i) => `${i.cantidad} ${i.producto}`).join(', ');
+      return `Voy a registrar una venta de ${detalle}, pago en ${a.forma_pago}. ¿Confirma? (sí/no)`;
+    }
+    case 'anotar_fiado':
+      return `Voy a anotar un fiado de ${cordobas(a.monto)} a ${a.cliente}. ¿Confirma? (sí/no)`;
+    default:
+      throw new ArgumentosInvalidos(`«${nombre}» no es una acción.`);
+  }
+}
+
+// ── Ejecución ──────────────────────────────────────────────────────────────
+
+const EJECUTAR = {
+  async ventas_de_hoy(nortex) {
+    const v = await nortex.ventasDeHoy();
+    const datos = { total: v.total, cantidad: v.cantidad };
+    return {
+      datos,
+      mensaje: `Hoy lleva ${cordobas(v.total)} en ${v.cantidad} ${v.cantidad === 1 ? 'venta' : 'ventas'}.`,
+    };
+  },
+
+  async agregar_producto(nortex, a, env) {
+    await assertDemo(nortex, env);
+    const creado = await nortex.crearProducto({ nombre: a.nombre, precio: a.precio, stock_inicial: a.stock_inicial });
+    const leido = await nortex.buscarProducto(a.nombre);
+    if (
+      !leido ||
+      !mismoNombre(leido.nombre, a.nombre) ||
+      !iguales(leido.precio, a.precio) ||
+      !iguales(leido.stock, a.stock_inicial)
+    ) {
+      throw new VerificacionFallida(
+        `Mandé a crear ${a.nombre}, pero al releerlo del Demo no coincide (leído: ${JSON.stringify(leido)}).`,
+      );
+    }
+    return {
+      datos: { id: creado?.id ?? leido.id, nombre: leido.nombre, precio: leido.precio, stock: leido.stock },
+      mensaje: `Listo. ${leido.nombre} quedó a ${cordobas(leido.precio)} con ${leido.stock} unidades.`,
+    };
+  },
+
+  async registrar_venta(nortex, a, env) {
+    await assertDemo(nortex, env);
+    const items = [];
+    for (const item of a.items) {
+      const producto = await nortex.buscarProducto(item.producto);
+      if (!producto) throw new ArgumentosInvalidos(`No encontré el producto «${item.producto}». No registré la venta.`);
+      if (Number(producto.stock) < item.cantidad) {
+        throw new ArgumentosInvalidos(
+          `Solo hay ${producto.stock} de ${producto.nombre}. No registré la venta.`,
+        );
+      }
+      items.push({ productoId: producto.id, nombre: producto.nombre, cantidad: item.cantidad, precioUnitario: producto.precio });
+    }
+    const esperado = items.reduce((s, i) => s + i.cantidad * i.precioUnitario, 0);
+    const venta = await nortex.registrarVenta({ items, formaPago: a.forma_pago });
+    if (!venta?.numeroFactura) {
+      throw new VerificacionFallida('Nortex no devolvió número de factura para la venta.');
+    }
+    if (!iguales(venta.total, esperado)) {
+      throw new VerificacionFallida(
+        `La factura ${venta.numeroFactura} salió por ${cordobas(venta.total)} y esperaba ${cordobas(esperado)}.`,
+      );
+    }
+    return {
+      datos: { numeroFactura: venta.numeroFactura, total: venta.total, items },
+      mensaje: `Listo. Venta registrada: factura ${venta.numeroFactura} por ${cordobas(venta.total)}.`,
+    };
+  },
+
+  async anotar_fiado(nortex, a, env) {
+    await assertDemo(nortex, env);
+    const creado = await nortex.anotarFiado({ cliente: a.cliente, monto: a.monto, concepto: a.concepto });
+    const leido = creado?.id === undefined ? null : await nortex.leerFiado(creado.id);
+    if (!leido || !mismoNombre(leido.cliente, a.cliente) || !iguales(leido.monto, a.monto)) {
+      throw new VerificacionFallida(
+        `Mandé a anotar el fiado de ${a.cliente}, pero al releerlo del Demo no coincide (leído: ${JSON.stringify(leido)}).`,
+      );
+    }
+    return {
+      datos: { id: leido.id ?? creado.id, cliente: leido.cliente, monto: leido.monto },
+      mensaje: `Listo. Fiado de ${cordobas(leido.monto)} anotado a ${leido.cliente}.`,
+    };
+  },
+};
+
+/**
+ * Ejecuta una herramienta contra el puerto de Nortex.
+ * @returns {Promise<{datos: object, mensaje: string}>}
+ */
+export async function ejecutar(nombre, args, nortex, env = process.env) {
+  const limpio = validar(nombre, args);
+  return EJECUTAR[nombre](nortex, limpio, env);
+}

@@ -1,6 +1,6 @@
 // Herramientas del asistente MuseNortex.
 //
-// Solo ESQUEMAS: en este esqueleto no hay ejecutores (y ninguna escritura).
+// Acá van solo los ESQUEMAS; los ejecutores viven en src/ejecutores.js.
 // Cada herramienta lleva su definición en formato de funciones para chat
 // completions más los metadatos de la casa:
 //   kind                 'read' | 'action'
