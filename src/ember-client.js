@@ -1,0 +1,179 @@
+// Cliente medido de Muse Ember (chat completions, Meta Model API).
+//
+// - La llave sale SOLO de la variable de entorno META_MODEL_API_KEY.
+// - Antes de cada llamada se verifica el tope contra la traza en disco.
+// - Cada llamada exitosa agrega una línea a la traza con su costo.
+// - El transporte es inyectable: los tests usan uno falso.
+
+import {
+  appendUsage,
+  assertWithinBudget,
+  readTotalUsd,
+  resolveBudgetCapUsd,
+  resolveTracePath,
+} from './budget.js';
+
+export { BudgetExceeded, TraceCorrupt } from './budget.js';
+
+export const DEFAULT_BASE_URL = 'https://api.meta.ai/v1';
+export const DEFAULT_MODEL = 'muse-ember';
+export const API_KEY_ENV = 'META_MODEL_API_KEY';
+const PROMPT_SUMMARY_MAX = 120;
+
+export class MissingApiKey extends Error {
+  constructor() {
+    super(`Falta la variable de entorno ${API_KEY_ENV}. La llamada a Ember NO se intentó.`);
+    this.name = 'MissingApiKey';
+    this.code = 'MISSING_API_KEY';
+  }
+}
+
+export class EmberHttpError extends Error {
+  constructor(status, bodySnippet) {
+    super(`Ember respondió HTTP ${status}: ${bodySnippet}`);
+    this.name = 'EmberHttpError';
+    this.code = 'EMBER_HTTP_ERROR';
+    this.status = status;
+  }
+}
+
+function textOf(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content.map((part) => (typeof part === 'string' ? part : (part?.text ?? ''))).join(' ');
+  }
+  return '';
+}
+
+/** Borra cualquier aparición de un secreto dentro de un texto. */
+function redact(text, secret) {
+  return secret ? text.split(secret).join('[REDACTADO]') : text;
+}
+
+/**
+ * Resumen corto del prompt para la traza: el último mensaje del usuario
+ * (o el último mensaje, si no hay de usuario), en una línea, máx. 120 caracteres.
+ */
+export function summarizePrompt(messages, secret) {
+  const list = Array.isArray(messages) ? messages : [];
+  const last = [...list].reverse().find((m) => m?.role === 'user') ?? list[list.length - 1];
+  const flat = redact(textOf(last?.content), secret).replace(/\s+/g, ' ').trim();
+  return flat.length > PROMPT_SUMMARY_MAX ? flat.slice(0, PROMPT_SUMMARY_MAX - 1) + '…' : flat;
+}
+
+/** Estimación conservadora (≈3 caracteres por token) si la API no informa `usage`. */
+function estimateTokens(text) {
+  return Math.ceil(text.length / 3);
+}
+
+export class EmberClient {
+  /**
+   * @param {object} [opts]
+   * @param {Function} [opts.transport]  Función compatible con fetch(url, init). Default: fetch real.
+   * @param {object}   [opts.env]        Entorno de donde leer la configuración. Default: process.env.
+   * @param {string}   [opts.baseUrl]    Sobrescribe META_MODEL_API_BASE.
+   * @param {string}   [opts.model]      Sobrescribe EMBER_MODEL.
+   * @param {string}   [opts.tracePath]  Sobrescribe EMBER_TRACE_PATH.
+   * @param {number}   [opts.budgetCapUsd] Sobrescribe EMBER_BUDGET_CAP_USD.
+   * @param {Function} [opts.now]        Reloj inyectable (devuelve Date).
+   */
+  constructor(opts = {}) {
+    this.env = opts.env ?? process.env;
+    this.transport = opts.transport ?? ((url, init) => globalThis.fetch(url, init));
+    this.baseUrl = (opts.baseUrl ?? (this.env.META_MODEL_API_BASE || DEFAULT_BASE_URL)).replace(/\/+$/, '');
+    this.model = opts.model ?? (this.env.EMBER_MODEL || DEFAULT_MODEL);
+    this.tracePath = resolveTracePath(opts.tracePath, this.env);
+    this.budgetCapUsd = resolveBudgetCapUsd(opts.budgetCapUsd, this.env);
+    this.now = opts.now ?? (() => new Date());
+    this._queue = Promise.resolve();
+  }
+
+  /** Acumulado gastado según la traza en disco (USD). */
+  totalUsd() {
+    return readTotalUsd(this.tracePath);
+  }
+
+  /** Margen restante hasta el tope (USD, nunca negativo). */
+  remainingUsd() {
+    return Math.max(0, this.budgetCapUsd - this.totalUsd());
+  }
+
+  /**
+   * Chat completion medida. Las llamadas de una misma instancia se ejecutan
+   * en serie, para que la verificación del tope vea siempre el cobro anterior.
+   *
+   * @param {object} req
+   * @param {Array}  req.messages
+   * @param {Array}  [req.tools]
+   * @param {object} [req.extra]  Otros campos del cuerpo (temperature, max_tokens, tool_choice…).
+   * @returns {Promise<{response: object, usage: object}>} respuesta cruda + línea de traza escrita.
+   */
+  chat(req) {
+    const run = this._queue.then(() => this._chat(req));
+    this._queue = run.catch(() => {});
+    return run;
+  }
+
+  async _chat({ messages, tools, model, ...extra } = {}) {
+    if (!Array.isArray(messages) || messages.length === 0) {
+      throw new TypeError('chat() necesita un arreglo `messages` no vacío');
+    }
+
+    // 1) Sin llave no se intenta nada.
+    const apiKey = this.env[API_KEY_ENV];
+    if (!apiKey) throw new MissingApiKey();
+
+    // 2) Corte duro: el acumulado sale de la traza en disco.
+    assertWithinBudget(this.tracePath, this.budgetCapUsd);
+
+    // 3) Llamada.
+    const usedModel = model ?? this.model;
+    const body = { model: usedModel, messages, ...extra };
+    if (tools?.length) body.tools = tools;
+
+    const res = await this.transport(`${this.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(body),
+    });
+
+    if (!res.ok) {
+      let snippet = '';
+      try {
+        snippet = redact((await res.text()).slice(0, 300), apiKey);
+      } catch {
+        // sin cuerpo legible
+      }
+      throw new EmberHttpError(res.status, snippet);
+    }
+
+    const response = await res.json();
+
+    // 4) Traza: una línea por llamada exitosa.
+    const reported = response?.usage;
+    const hasUsage = Number.isInteger(reported?.prompt_tokens) && Number.isInteger(reported?.completion_tokens);
+    const tokensIn = hasUsage ? reported.prompt_tokens : estimateTokens(JSON.stringify(body));
+    const tokensOut = hasUsage
+      ? reported.completion_tokens
+      : estimateTokens(JSON.stringify(response?.choices ?? response ?? ''));
+
+    const usage = appendUsage(this.tracePath, {
+      promptSummary: summarizePrompt(messages, apiKey),
+      model: response?.model ?? usedModel,
+      tokensIn,
+      tokensOut,
+      now: this.now(),
+      // Si la API no informó `usage`, se cobra una estimación y se marca.
+      extra: hasUsage ? {} : { usage_estimated: true },
+    });
+
+    return { response, usage };
+  }
+}
+
+export function createEmberClient(opts) {
+  return new EmberClient(opts);
+}

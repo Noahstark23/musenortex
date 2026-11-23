@@ -1,0 +1,260 @@
+# Salida de la suite de tests — MuseNortex (esqueleto)
+Fecha: 2026-11-23T18:22:44Z
+Node: v22.23.2
+Directorio: /Users/stark/musenortex
+Comando: mise exec node@22.23.2 -- node --test test/*.test.js
+
+## Salida íntegra
+TAP version 13
+# Subtest: costo: 1.000.000 de tokens de entrada = US$0,10 exactos
+ok 1 - costo: 1.000.000 de tokens de entrada = US$0,10 exactos
+  ---
+  duration_ms: 0.460333
+  type: 'test'
+  ...
+# Subtest: costo: 1.000.000 de tokens de salida = US$0,50 exactos
+ok 2 - costo: 1.000.000 de tokens de salida = US$0,50 exactos
+  ---
+  duration_ms: 0.099334
+  type: 'test'
+  ...
+# Subtest: costo: mezcla entrada/salida
+ok 3 - costo: mezcla entrada/salida
+  ---
+  duration_ms: 0.049917
+  type: 'test'
+  ...
+# Subtest: costo: gastar el tope entero equivale a 80 M de tokens de entrada
+ok 4 - costo: gastar el tope entero equivale a 80 M de tokens de entrada
+  ---
+  duration_ms: 0.0405
+  type: 'test'
+  ...
+# Subtest: costo: rechaza conteos de tokens inválidos
+ok 5 - costo: rechaza conteos de tokens inválidos
+  ---
+  duration_ms: 0.269458
+  type: 'test'
+  ...
+# Subtest: tope: default US$8,00 y override por env EMBER_BUDGET_CAP_USD
+ok 6 - tope: default US$8,00 y override por env EMBER_BUDGET_CAP_USD
+  ---
+  duration_ms: 0.07675
+  type: 'test'
+  ...
+# Subtest: tope: un valor inválido lanza error en vez de quedar sin tope
+ok 7 - tope: un valor inválido lanza error en vez de quedar sin tope
+  ---
+  duration_ms: 0.099667
+  type: 'test'
+  ...
+# Subtest: traza: agrega líneas JSON válidas con todos los campos
+ok 8 - traza: agrega líneas JSON válidas con todos los campos
+  ---
+  duration_ms: 3.376333
+  type: 'test'
+  ...
+# Subtest: traza: total_usd acumula llamada a llamada
+ok 9 - traza: total_usd acumula llamada a llamada
+  ---
+  duration_ms: 1.00625
+  type: 'test'
+  ...
+# Subtest: traza: el total persiste — releer desde disco reproduce el acumulado
+ok 10 - traza: el total persiste — releer desde disco reproduce el acumulado
+  ---
+  duration_ms: 1.70575
+  type: 'test'
+  ...
+# Subtest: traza: sin archivo, el acumulado es 0
+ok 11 - traza: sin archivo, el acumulado es 0
+  ---
+  duration_ms: 0.757125
+  type: 'test'
+  ...
+# Subtest: traza: una línea corrupta bloquea (falla cerrado) en vez de subcontar
+ok 12 - traza: una línea corrupta bloquea (falla cerrado) en vez de subcontar
+  ---
+  duration_ms: 0.6105
+  type: 'test'
+  ...
+# Subtest: traza: una línea sin cost_usd numérico también bloquea
+ok 13 - traza: una línea sin cost_usd numérico también bloquea
+  ---
+  duration_ms: 0.464792
+  type: 'test'
+  ...
+# Subtest: tope: assertWithinBudget deja pasar por debajo y corta en ≥ tope
+ok 14 - tope: assertWithinBudget deja pasar por debajo y corta en ≥ tope
+  ---
+  duration_ms: 0.610041
+  type: 'test'
+  ...
+# Subtest: config: defaults de base URL, modelo y tope
+ok 15 - config: defaults de base URL, modelo y tope
+  ---
+  duration_ms: 1.19775
+  type: 'test'
+  ...
+# Subtest: config: base URL, modelo y tope salen del entorno
+ok 16 - config: base URL, modelo y tope salen del entorno
+  ---
+  duration_ms: 0.32625
+  type: 'test'
+  ...
+# Subtest: sin llave: lanza MissingApiKey SIN invocar el transporte ni escribir traza
+ok 17 - sin llave: lanza MissingApiKey SIN invocar el transporte ni escribir traza
+  ---
+  duration_ms: 0.490875
+  type: 'test'
+  ...
+# Subtest: llamada: arma la petición de chat completions y traza una línea
+ok 18 - llamada: arma la petición de chat completions y traza una línea
+  ---
+  duration_ms: 11.43075
+  type: 'test'
+  ...
+# Subtest: traza: la llave nunca aparece en el archivo, ni aunque venga en el prompt
+ok 19 - traza: la llave nunca aparece en el archivo, ni aunque venga en el prompt
+  ---
+  duration_ms: 1.027
+  type: 'test'
+  ...
+# Subtest: traza: prompt_summary se recorta a 120 caracteres, en una línea
+ok 20 - traza: prompt_summary se recorta a 120 caracteres, en una línea
+  ---
+  duration_ms: 0.136542
+  type: 'test'
+  ...
+# Subtest: traza: si la API no informa usage, se cobra una estimación marcada
+ok 21 - traza: si la API no informa usage, se cobra una estimación marcada
+  ---
+  duration_ms: 0.703416
+  type: 'test'
+  ...
+# Subtest: error HTTP: lanza EmberHttpError y no agrega línea de cobro
+ok 22 - error HTTP: lanza EmberHttpError y no agrega línea de cobro
+  ---
+  duration_ms: 0.328667
+  type: 'test'
+  ...
+# Subtest: corte: las llamadas pasan hasta el tope; la siguiente se niega sin transporte y sin cobro
+ok 23 - corte: las llamadas pasan hasta el tope; la siguiente se niega sin transporte y sin cobro
+  ---
+  duration_ms: 1.04175
+  type: 'test'
+  ...
+# Subtest: corte: acumulado exactamente igual al tope también corta (≥)
+ok 24 - corte: acumulado exactamente igual al tope también corta (≥)
+  ---
+  duration_ms: 1.065042
+  type: 'test'
+  ...
+# Subtest: corte: sobrevive reinicios — una instancia nueva lee el acumulado del disco
+ok 25 - corte: sobrevive reinicios — una instancia nueva lee el acumulado del disco
+  ---
+  duration_ms: 0.859292
+  type: 'test'
+  ...
+# Subtest: corte: llamadas concurrentes se serializan y no se cuelan por encima del tope
+ok 26 - corte: llamadas concurrentes se serializan y no se cuelan por encima del tope
+  ---
+  duration_ms: 0.913
+  type: 'test'
+  ...
+# Subtest: corte: con el tope default de US$8,00 una traza ya en 8,00 bloquea
+ok 27 - corte: con el tope default de US$8,00 una traza ya en 8,00 bloquea
+  ---
+  duration_ms: 0.605333
+  type: 'test'
+  ...
+# Subtest: mcp: sin NORTEX_MCP_TOKEN lanza MissingMcpToken SIN invocar el transporte
+ok 28 - mcp: sin NORTEX_MCP_TOKEN lanza MissingMcpToken SIN invocar el transporte
+  ---
+  duration_ms: 0.5715
+  type: 'test'
+  ...
+# Subtest: mcp: arma el sobre JSON-RPC y manda Authorization: Bearer <token>
+ok 29 - mcp: arma el sobre JSON-RPC y manda Authorization: Bearer <token>
+  ---
+  duration_ms: 10.050208
+  type: 'test'
+  ...
+# Subtest: mcp: initialize guarda la sesión y manda la notificación initialized
+ok 30 - mcp: initialize guarda la sesión y manda la notificación initialized
+  ---
+  duration_ms: 0.263541
+  type: 'test'
+  ...
+# Subtest: mcp: entiende respuestas SSE (text/event-stream)
+ok 31 - mcp: entiende respuestas SSE (text/event-stream)
+  ---
+  duration_ms: 0.249333
+  type: 'test'
+  ...
+# Subtest: mcp: HTTP no-2xx lanza McpHttpError; error JSON-RPC lanza McpRpcError
+ok 32 - mcp: HTTP no-2xx lanza McpHttpError; error JSON-RPC lanza McpRpcError
+  ---
+  duration_ms: 0.216209
+  type: 'test'
+  ...
+# Subtest: mcp: helpers buildRpcRequest y parseSseMessages
+ok 33 - mcp: helpers buildRpcRequest y parseSseMessages
+  ---
+  duration_ms: 0.138667
+  type: 'test'
+  ...
+# Subtest: herramientas: el registro expone exactamente las 7 del brief
+ok 34 - herramientas: el registro expone exactamente las 7 del brief
+  ---
+  duration_ms: 0.534875
+  type: 'test'
+  ...
+# Subtest: herramientas: se pueden buscar por nombre
+ok 35 - herramientas: se pueden buscar por nombre
+  ---
+  duration_ms: 0.174875
+  type: 'test'
+  ...
+# Subtest: herramientas: las lecturas son read y no piden confirmación
+ok 36 - herramientas: las lecturas son read y no piden confirmación
+  ---
+  duration_ms: 1.245084
+  type: 'test'
+  ...
+# Subtest: herramientas: las acciones piden confirmación y apuntan solo al tenant Demo
+ok 37 - herramientas: las acciones piden confirmación y apuntan solo al tenant Demo
+  ---
+  duration_ms: 0.066292
+  type: 'test'
+  ...
+# Subtest: herramientas: cada definición tiene formato de función con JSON Schema
+ok 38 - herramientas: cada definición tiene formato de función con JSON Schema
+  ---
+  duration_ms: 0.445459
+  type: 'test'
+  ...
+# Subtest: herramientas: el alta asistida lleva datos del negocio + primeros productos
+ok 39 - herramientas: el alta asistida lleva datos del negocio + primeros productos
+  ---
+  duration_ms: 0.050875
+  type: 'test'
+  ...
+# Subtest: herramientas: solo esquemas — ningún ejecutor en el esqueleto
+ok 40 - herramientas: solo esquemas — ningún ejecutor en el esqueleto
+  ---
+  duration_ms: 0.121583
+  type: 'test'
+  ...
+1..40
+# tests 40
+# suites 0
+# pass 40
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 64.494417
+
+## Resultado final
+Código de salida: 0

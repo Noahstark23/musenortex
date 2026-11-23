@@ -1,0 +1,5 @@
+node_modules/
+trace/
+test/.tmp/
+.env
+.env.*
