@@ -5,7 +5,7 @@ import { ArgumentosInvalidos, VerificacionFallida, cordobas, describirAccion, ej
 import { RutaEscrituraNoDisponible, TenantNoEsDemo, assertDemo, puertoSinRuta } from '../src/nortex-demo.js';
 import { nortexFalso } from './fakes.js';
 
-const ENV = {}; // sin NORTEX_DEMO_TENANT: se espera «Demo MCP Nortex»
+const ENV = {}; // sin NORTEX_DEMO_TENANT: se espera «Pulpería La Demo»
 
 test('ejecutores: cordobas formatea con dos decimales', () => {
   assert.equal(cordobas(25), 'C$25.00');
@@ -16,14 +16,14 @@ test('agregar_producto: crea en el Demo y confirma releyendo', async () => {
   const nortex = nortexFalso();
   const r = await ejecutar('agregar_producto', { nombre: 'Gaseosa Roja 500ml', precio: 25, stock_inicial: 24 }, nortex, ENV);
   assert.deepEqual(nortex.escrituras, ['crearProducto']);
-  assert.deepEqual(r.datos, { id: 'p1', nombre: 'Gaseosa Roja 500ml', precio: 25, stock: 24 });
-  assert.equal(r.mensaje, 'Listo. Gaseosa Roja 500ml quedó a C$25.00 con 24 unidades.');
+  assert.deepEqual(r.datos, { id: 'p1', nombre: 'Gaseosa Roja 500ml', precio: 25, stock: 24, unidad: 'unidad' });
+  assert.equal(r.mensaje, 'Listo. Gaseosa Roja 500ml quedó a C$25.00 con 24 unidades (ID p1).');
 });
 
 test('agregar_producto: si la relectura no coincide, lanza VerificacionFallida', async () => {
   const nortex = nortexFalso();
-  const real = nortex.buscarProducto;
-  nortex.buscarProducto = async (n) => ({ ...(await real(n)), precio: 20 });
+  const real = nortex.leerProducto;
+  nortex.leerProducto = async (id) => ({ ...(await real(id)), precio: 20 });
   await assert.rejects(
     ejecutar('agregar_producto', { nombre: 'Jabón', precio: 25, stock_inicial: 3 }, nortex, ENV),
     VerificacionFallida,
@@ -32,8 +32,49 @@ test('agregar_producto: si la relectura no coincide, lanza VerificacionFallida',
 
 test('agregar_producto: si el producto no aparece al releer, lanza VerificacionFallida', async () => {
   const nortex = nortexFalso();
-  nortex.buscarProducto = async () => null;
+  nortex.leerProducto = async () => null;
   await assert.rejects(ejecutar('agregar_producto', { nombre: 'Jabón', precio: 25 }, nortex, ENV), VerificacionFallida);
+});
+
+test('agregar_producto: si la relectura trae OTRO ID, lanza VerificacionFallida', async () => {
+  const nortex = nortexFalso();
+  const real = nortex.leerProducto;
+  nortex.leerProducto = async (id) => ({ ...(await real(id)), id: 'otro' });
+  await assert.rejects(ejecutar('agregar_producto', { nombre: 'Jabón', precio: 25 }, nortex, ENV), VerificacionFallida);
+});
+
+test('agregar_producto: no duplica un producto que ya existe con el mismo nombre', async () => {
+  const nortex = nortexFalso({ productos: [{ id: 'p9', nombre: 'Jabón', precio: 18, stock: 4 }] });
+  await assert.rejects(
+    ejecutar('agregar_producto', { nombre: 'jabón', precio: 25, stock_inicial: 3 }, nortex, ENV),
+    (err) => err instanceof ArgumentosInvalidos && /Ya existe Jabón \(ID p9/.test(err.message),
+  );
+  assert.deepEqual(nortex.escrituras, []);
+});
+
+test('agregar_producto: pasa costo y unidad, y habla en la unidad del producto', async () => {
+  const nortex = nortexFalso();
+  const r = await ejecutar('agregar_producto', { nombre: 'Arroz', precio: 18, stock_inicial: 20, costo: 15, unidad: 'libra' }, nortex, ENV);
+  assert.equal(nortex.productos[0].costo, 15);
+  assert.equal(r.mensaje, 'Listo. Arroz quedó a C$18.00 con 20 libras (ID p1).');
+  assert.equal(
+    describirAccion('agregar_producto', { nombre: 'Arroz', precio: 18, stock_inicial: 20, unidad: 'libra' }),
+    'Voy a agregar Arroz a C$18.00 con 20 libras. ¿Confirma? (sí/no)',
+  );
+});
+
+test('registrar_venta: si el stock no baja al releer, lanza VerificacionFallida', async () => {
+  const nortex = nortexFalso({ productos: [{ id: 'p1', nombre: 'Jabón', precio: 18, stock: 4 }] });
+  const real = nortex.registrarVenta;
+  nortex.registrarVenta = async (d) => {
+    const v = await real(d);
+    nortex.productos[0].stock = 4; // la venta «quedó» pero el inventario no se movió
+    return v;
+  };
+  await assert.rejects(
+    ejecutar('registrar_venta', { items: [{ producto: 'Jabón', cantidad: 1 }], forma_pago: 'efectivo' }, nortex, ENV),
+    VerificacionFallida,
+  );
 });
 
 test('agregar_producto: argumentos inválidos no tocan Nortex', async () => {

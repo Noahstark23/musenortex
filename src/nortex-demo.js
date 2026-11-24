@@ -11,15 +11,21 @@
 //   leerFiado(id)               -> { id, cliente, monto } | null
 //   ventasDeHoy()               -> { total, cantidad }
 //
-// ESTADO DE LA RUTA REAL (2026-11-23): el conector MCP público de Nortex
-// (repo `nortex-mcp`, src/tools.ts y src/nortexApi.ts) solo expone lecturas:
-// no tiene ninguna herramienta que cree productos, ventas ni fiados. Por eso
-// este archivo NO trae un adaptador de escritura contra el Demo: no hay una
-// ruta de escritura verificada que reusar y no se inventa una. El puerto real
-// se enchufa acá cuando Stark indique la ruta.
+// RUTA REAL (2026-11-24): la API HTTP de Nortex con la sesión del tenant
+// Demo. El adaptador vive en src/nortex-api.js y la sesión en
+// src/demo-sesion.js. El conector MCP público sigue siendo de solo lectura.
+// Métodos extra del adaptador real (opcionales en el puerto):
+//   identidad()               -> { nombre, id }
+//   leerProducto(id)          -> { id, nombre, precio, stock } | null
+//   buscarParecidos(nombre)   -> [{ id, nombre, precio, stock }]
+//   turnoActual()             -> { id, abiertoDesde } | null
+//   abrirCaja(efectivo)       -> { id }
+//   resumenDelDia()           -> { fecha, total, cantidad, ticketPromedio, ... }
 
 export const DEMO_TENANT_ENV = 'NORTEX_DEMO_TENANT';
-export const DEFAULT_DEMO_TENANT = 'Demo MCP Nortex';
+export const DEFAULT_DEMO_TENANT = 'Pulpería La Demo';
+// Opcional: si está, el ID del tenant conectado también tiene que coincidir.
+export const DEMO_TENANT_ID_ENV = 'NORTEX_DEMO_TENANT_ID';
 
 export class TenantNoEsDemo extends Error {
   constructor(nombre, esperado) {
@@ -58,14 +64,19 @@ function normalizar(texto) {
  */
 export async function assertDemo(nortex, env = process.env) {
   const esperado = env[DEMO_TENANT_ENV] || DEFAULT_DEMO_TENANT;
+  const idEsperado = env[DEMO_TENANT_ID_ENV];
   let nombre;
+  let id;
   try {
-    nombre = (await nortex.identidad())?.nombre;
+    ({ nombre, id } = (await nortex.identidad()) ?? {});
   } catch {
     nombre = undefined;
   }
   if (!nombre || normalizar(nombre) !== normalizar(esperado)) {
     throw new TenantNoEsDemo(nombre, esperado);
+  }
+  if (idEsperado && id !== idEsperado) {
+    throw new TenantNoEsDemo(`${nombre} [id ${id ?? 'desconocido'}]`, `${esperado} [id ${idEsperado}]`);
   }
   return nombre;
 }

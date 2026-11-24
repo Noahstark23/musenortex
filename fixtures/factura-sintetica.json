@@ -1,0 +1,17 @@
+{
+  "nota": "Factura de compra SINTÉTICA para pruebas del alta por foto. Proveedor y productos ficticios. Precios en córdobas.",
+  "proveedor": "Distribuidora Ficticia El Surtidor",
+  "numero": "FS-000128",
+  "fecha": "2026-11-24",
+  "renglones": [
+    { "nombre": "Aceite vegetal 900 ml", "cantidad": 12, "unidad": "unidad", "costo": 62, "precio": 72 },
+    { "nombre": "Frijol negro (libra)", "cantidad": 25, "unidad": "libra", "costo": 21, "precio": 26 },
+    { "nombre": "Leche en polvo 360 g", "cantidad": 6, "unidad": "unidad", "costo": 138, "precio": 160 },
+    { "nombre": "Pasta dental 75 ml", "cantidad": 10, "unidad": "unidad", "costo": 31, "precio": 39 },
+    { "nombre": "Atún en agua 140 g", "cantidad": 12, "unidad": "unidad", "costo": 41, "precio": 50 },
+    { "nombre": "Avena en hojuelas 400 g", "cantidad": 8, "unidad": "unidad", "costo": 43, "precio": 52 },
+    { "nombre": "Fósforos (caja)", "cantidad": 30, "unidad": "caja", "costo": 2.5, "precio": 4 },
+    { "nombre": "Salsa de tomate 397 g", "cantidad": 10, "unidad": "unidad", "costo": 28, "precio": 35 },
+    { "nombre": "Detergente en polvo 500 g", "cantidad": 10, "unidad": "unidad", "costo": 36, "precio": 44 }
+  ]
+}

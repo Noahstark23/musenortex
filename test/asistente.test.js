@@ -36,7 +36,8 @@ test('asistente: los cuatro comandos de punta a punta, con «sí» antes de cada
   assert.equal(r.texto, 'Voy a agregar Gaseosa Roja 500ml a C$25.00 con 24 unidades. ¿Confirma? (sí/no)');
   assert.deepEqual(nortex.escrituras, [], 'nada se escribe antes del sí');
   r = await asistente.decir('sí');
-  assert.equal(r.texto, 'Listo. Gaseosa Roja 500ml quedó a C$25.00 con 24 unidades.');
+  assert.match(r.texto, /^Listo\. Gaseosa Roja 500ml quedó a C\$25\.00 con 24 unidades \(ID p1\)\.\n\nAhora le enseño a vender/);
+  assert.equal(r.guia, 'producto', 'apenas termina el alta, arranca la guía de la primera venta');
 
   r = await asistente.decir('Registrá una venta de 3 Gaseosa Roja 500ml');
   assert.match(r.texto, /¿Confirma\?/);

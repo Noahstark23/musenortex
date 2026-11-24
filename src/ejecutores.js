@@ -48,6 +48,13 @@ function iguales(a, b) {
   return Math.abs(Number(a) - Number(b)) < 0.005;
 }
 
+/** «libra» -> «libras» cuando la cantidad no es 1. Solo para el texto al dueño. */
+export function plural(unidad, cantidad) {
+  const u = String(unidad ?? '').trim();
+  if (Number(cantidad) === 1 || u === '' || /s$/i.test(u)) return u;
+  return /[aeiouáéíóú]$/i.test(u) ? `${u}s` : `${u}es`;
+}
+
 function mismoNombre(a, b) {
   const n = (s) => String(s ?? '').trim().toLowerCase();
   return n(a) === n(b);
@@ -61,6 +68,8 @@ const VALIDAR = {
     nombre: texto(a.nombre, 'nombre'),
     precio: numero(a.precio, 'precio', { positivo: true }),
     stock_inicial: a.stock_inicial === undefined ? 0 : numero(a.stock_inicial, 'unidades'),
+    ...(a.costo === undefined || a.costo === null ? {} : { costo: numero(a.costo, 'costo') }),
+    ...(typeof a.unidad === 'string' && a.unidad.trim() ? { unidad: a.unidad.trim() } : {}),
   }),
   registrar_venta: (a) => {
     if (!Array.isArray(a.items) || a.items.length === 0) throw new ArgumentosInvalidos('Falta qué se vendió.');
@@ -68,6 +77,7 @@ const VALIDAR = {
       items: a.items.map((i) => ({
         producto: texto(i?.producto, 'producto'),
         cantidad: numero(i?.cantidad, 'cantidad', { positivo: true }),
+        ...(typeof i?.productoId === 'string' && i.productoId ? { productoId: i.productoId } : {}),
       })),
       forma_pago: a.forma_pago ?? 'efectivo',
     };
@@ -93,7 +103,7 @@ export function describirAccion(nombre, args) {
   const a = validar(nombre, args);
   switch (nombre) {
     case 'agregar_producto':
-      return `Voy a agregar ${a.nombre} a ${cordobas(a.precio)} con ${a.stock_inicial} unidades. ¿Confirma? (sí/no)`;
+      return `Voy a agregar ${a.nombre} a ${cordobas(a.precio)} con ${a.stock_inicial} ${a.unidad ? plural(a.unidad, a.stock_inicial) : 'unidades'}. ¿Confirma? (sí/no)`;
     case 'registrar_venta': {
       const detalle = a.items.map((i) => `${i.cantidad} ${i.producto}`).join(', ');
       return `Voy a registrar una venta de ${detalle}, pago en ${a.forma_pago}. ¿Confirma? (sí/no)`;
@@ -119,10 +129,28 @@ const EJECUTAR = {
 
   async agregar_producto(nortex, a, env) {
     await assertDemo(nortex, env);
-    const creado = await nortex.crearProducto({ nombre: a.nombre, precio: a.precio, stock_inicial: a.stock_inicial });
-    const leido = await nortex.buscarProducto(a.nombre);
+    // No duplicar: si ya existe con ese nombre exacto, no se crea otro.
+    const previo = await nortex.buscarProducto(a.nombre);
+    if (previo) {
+      throw new ArgumentosInvalidos(
+        `Ya existe ${previo.nombre} (ID ${previo.id}, ${cordobas(previo.precio)}, ${previo.stock} en existencia). No lo dupliqué.`,
+      );
+    }
+    const creado = await nortex.crearProducto({
+      nombre: a.nombre,
+      precio: a.precio,
+      stock_inicial: a.stock_inicial,
+      costo: a.costo,
+      unidad: a.unidad,
+    });
+    // Relectura: por ID si el puerto sabe; si no, por nombre exacto.
+    const leido =
+      creado?.id !== undefined && typeof nortex.leerProducto === 'function'
+        ? await nortex.leerProducto(creado.id)
+        : await nortex.buscarProducto(a.nombre);
     if (
       !leido ||
+      (creado?.id !== undefined && leido.id !== creado.id) ||
       !mismoNombre(leido.nombre, a.nombre) ||
       !iguales(leido.precio, a.precio) ||
       !iguales(leido.stock, a.stock_inicial)
@@ -131,9 +159,10 @@ const EJECUTAR = {
         `Mandé a crear ${a.nombre}, pero al releerlo del Demo no coincide (leído: ${JSON.stringify(leido)}).`,
       );
     }
+    const unidad = leido.unidad && leido.unidad !== 'unidad' ? plural(leido.unidad, leido.stock) : 'unidades';
     return {
-      datos: { id: creado?.id ?? leido.id, nombre: leido.nombre, precio: leido.precio, stock: leido.stock },
-      mensaje: `Listo. ${leido.nombre} quedó a ${cordobas(leido.precio)} con ${leido.stock} unidades.`,
+      datos: { id: leido.id ?? creado?.id, nombre: leido.nombre, precio: leido.precio, stock: leido.stock, unidad: leido.unidad ?? null },
+      mensaje: `Listo. ${leido.nombre} quedó a ${cordobas(leido.precio)} con ${leido.stock} ${unidad} (ID ${leido.id ?? creado?.id}).`,
     };
   },
 
@@ -141,14 +170,19 @@ const EJECUTAR = {
     await assertDemo(nortex, env);
     const items = [];
     for (const item of a.items) {
-      const producto = await nortex.buscarProducto(item.producto);
+      const producto = item.productoId && typeof nortex.leerProducto === 'function'
+        ? await nortex.leerProducto(item.productoId)
+        : await nortex.buscarProducto(item.producto);
       if (!producto) throw new ArgumentosInvalidos(`No encontré el producto «${item.producto}». No registré la venta.`);
+      if (producto.ambiguo) {
+        throw new ArgumentosInvalidos(`Hay ${producto.ambiguo.length} productos llamados «${item.producto}». Dígame cuál. No registré la venta.`);
+      }
       if (Number(producto.stock) < item.cantidad) {
         throw new ArgumentosInvalidos(
           `Solo hay ${producto.stock} de ${producto.nombre}. No registré la venta.`,
         );
       }
-      items.push({ productoId: producto.id, nombre: producto.nombre, cantidad: item.cantidad, precioUnitario: producto.precio });
+      items.push({ productoId: producto.id, nombre: producto.nombre, cantidad: item.cantidad, precioUnitario: producto.precio, stockAntes: Number(producto.stock) });
     }
     const esperado = items.reduce((s, i) => s + i.cantidad * i.precioUnitario, 0);
     const venta = await nortex.registrarVenta({ items, formaPago: a.forma_pago });
@@ -160,8 +194,21 @@ const EJECUTAR = {
         `La factura ${venta.numeroFactura} salió por ${cordobas(venta.total)} y esperaba ${cordobas(esperado)}.`,
       );
     }
+    // Relectura del inventario: cada producto vendido tiene que haber bajado.
+    const existencias = [];
+    if (typeof nortex.leerProducto === 'function') {
+      for (const i of items) {
+        const despues = await nortex.leerProducto(i.productoId);
+        if (!despues || !iguales(despues.stock, i.stockAntes - i.cantidad)) {
+          throw new VerificacionFallida(
+            `La factura ${venta.numeroFactura} quedó, pero ${i.nombre} no bajó de ${i.stockAntes} a ${i.stockAntes - i.cantidad} (leído: ${despues?.stock}).`,
+          );
+        }
+        existencias.push({ productoId: i.productoId, nombre: despues.nombre, stock: despues.stock });
+      }
+    }
     return {
-      datos: { numeroFactura: venta.numeroFactura, total: venta.total, items },
+      datos: { id: venta.id ?? null, numeroFactura: venta.numeroFactura, total: venta.total, items, existencias },
       mensaje: `Listo. Venta registrada: factura ${venta.numeroFactura} por ${cordobas(venta.total)}.`,
     };
   },

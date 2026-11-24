@@ -8,8 +8,10 @@
 // - Un rechazo de la API (facturación incluida) NO se rodea: sube como
 //   EmberHttpError con el error exacto para reportarlo como BLOQUEO.
 
+import { describirPropuesta, describirResultadoAlta, ejecutarAlta, leerFoto, prepararPropuesta } from './alta-productos.js';
 import { BudgetExceeded } from './budget.js';
-import { ArgumentosInvalidos, describirAccion, ejecutar, soportada, validar } from './ejecutores.js';
+import { ArgumentosInvalidos, cordobas, describirAccion, ejecutar, soportada, validar } from './ejecutores.js';
+import { GuiaPrimeraVenta } from './guia.js';
 import { getTool } from './tools.js';
 
 export const HERRAMIENTAS_ACTIVAS = ['agregar_producto', 'registrar_venta', 'anotar_fiado', 'ventas_de_hoy'];
@@ -42,6 +44,63 @@ export class Asistente {
     this.alGastar = alGastar;
     this.pendiente = null;
     this.detenido = false;
+    // Guía de la primera venta: arranca sola apenas termina un alta.
+    this.guia = null;
+  }
+
+  /** Corre una llamada medida a Ember; si llega al corte, se detiene y lo dice. */
+  async _medido(llamar) {
+    try {
+      const r = await llamar();
+      this.alGastar();
+      return { r };
+    } catch (err) {
+      if (err instanceof BudgetExceeded) {
+        this.detenido = true;
+        return {
+          corte: {
+            texto: `Llegué al tope de gasto (US$${err.capUsd.toFixed(2)}). Me detengo acá y no hago más llamadas.`,
+            detenido: true,
+          },
+        };
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Recibe la foto de una factura de compra o lista de precios y devuelve la
+   * propuesta de alta. Nada se escribe hasta el «sí» del dueño.
+   * @param {{base64: string, mime: string}} foto
+   */
+  async recibirFoto(foto) {
+    this.pendiente = null;
+    let renglones;
+    try {
+      const { r, corte } = await this._medido(() => leerFoto(this.ember, foto));
+      if (corte) return corte;
+      renglones = r;
+    } catch (err) {
+      if (err instanceof ArgumentosInvalidos) return { texto: err.message };
+      throw err;
+    }
+    const propuesta = prepararPropuesta(renglones);
+    const texto = describirPropuesta(propuesta);
+    if (propuesta.listos.length === 0) return { texto, propuesta };
+    this.pendiente = { nombre: 'alta_lote', args: { listos: propuesta.listos } };
+    return { texto, propuesta, pendiente: { nombre: 'alta_lote', args: { listos: propuesta.listos } } };
+  }
+
+  /** Arranca la guía (o la retoma con los productos nuevos) después de un alta. */
+  async _guiarTrasAlta(creados) {
+    if (creados.length === 0) return null;
+    if (!this.guia) {
+      this.guia = new GuiaPrimeraVenta({ nortex: this.nortex, productos: creados, env: this.env });
+      return this.guia.iniciar();
+    }
+    this.guia.agregarProductos(creados);
+    if (this.guia.terminada || this.guia.paso === 'pausa') return null;
+    return this.guia.retomar();
   }
 
   /** Recibe una frase del dueño y devuelve `{ texto, ... }`. */
@@ -59,9 +118,14 @@ export class Asistente {
       this.pendiente = null;
     }
 
-    let respuesta;
-    try {
-      ({ response: respuesta } = await this.ember.chat({
+    // La guía de la primera venta contesta sus propios pasos sin llamar al modelo.
+    if (this.guia) {
+      const g = await this.guia.responder(frase);
+      if (g) return g;
+    }
+
+    const { r: llamada0, corte } = await this._medido(() =>
+      this.ember.chat({
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: frase },
@@ -69,18 +133,10 @@ export class Asistente {
         tools: HERRAMIENTAS_ACTIVAS.map((n) => getTool(n).definition),
         max_tokens: MAX_TOKENS_RESPUESTA,
         temperature: 0,
-      }));
-      this.alGastar();
-    } catch (err) {
-      if (err instanceof BudgetExceeded) {
-        this.detenido = true;
-        return {
-          texto: `Llegué al tope de gasto (US$${err.capUsd.toFixed(2)}). Me detengo acá y no hago más llamadas.`,
-          detenido: true,
-        };
-      }
-      throw err;
-    }
+      }),
+    );
+    if (corte) return corte;
+    const respuesta = llamada0.response;
 
     const mensaje = respuesta?.choices?.[0]?.message ?? {};
     const llamada = mensaje.tool_calls?.[0];
@@ -106,7 +162,16 @@ export class Asistente {
       if (herramienta.requiresConfirmation) {
         const limpio = validar(nombre, args);
         this.pendiente = { nombre, args: limpio };
-        return { texto: describirAccion(nombre, limpio), pendiente: { nombre, args: limpio } };
+        let texto = describirAccion(nombre, limpio);
+        if (nombre === 'agregar_producto' && typeof this.nortex.buscarParecidos === 'function') {
+          // Antes del «sí», avisar si ya hay algo parecido: el dueño decide, el asistente no adivina.
+          const parecidos = await this.nortex.buscarParecidos(limpio.nombre);
+          if (parecidos.length > 0) {
+            const lista = parecidos.map((p) => `${p.nombre} (${cordobas(p.precio)}, hay ${p.stock})`).join('; ');
+            texto = `Ojo: ya tiene ${lista}. Si es otro producto, siga.\n${texto}`;
+          }
+        }
+        return { texto, pendiente: { nombre, args: limpio } };
       }
       const { datos, mensaje: texto } = await ejecutar(nombre, args, this.nortex, this.env);
       return { texto, herramienta: nombre, datos };
@@ -120,7 +185,17 @@ export class Asistente {
     const { nombre, args } = this.pendiente;
     this.pendiente = null;
     try {
+      if (nombre === 'alta_lote') {
+        const resultado = await ejecutarAlta(this.nortex, args.listos, this.env);
+        const g = await this._guiarTrasAlta(resultado.creados);
+        const texto = [describirResultadoAlta(resultado), ...(g ? ['', g.texto] : [])].join('\n');
+        return { texto, herramienta: 'alta_lote', datos: resultado, ...(g ? { guia: g.guia } : {}) };
+      }
       const { datos, mensaje } = await ejecutar(nombre, args, this.nortex, this.env);
+      if (nombre === 'agregar_producto') {
+        const g = await this._guiarTrasAlta([datos]);
+        if (g) return { texto: `${mensaje}\n\n${g.texto}`, herramienta: nombre, datos, guia: g.guia };
+      }
       return { texto: mensaje, herramienta: nombre, datos };
     } catch (err) {
       if (err instanceof ArgumentosInvalidos) return { texto: err.message };

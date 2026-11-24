@@ -1,0 +1,216 @@
+// «El asistente enseña»: apenas termina el alta, guía al dueño a registrar su
+// PRIMERA VENTA paso a paso y al cerrar le muestra el resumen del día.
+//
+// - No llama al modelo: el dueño responde con un toque (un número, «sí», «no»).
+// - No calcula nada: precio, existencia, total, número de factura y resumen
+//   salen de Nortex (relectura y reporte del día).
+// - La venta pasa por el ejecutor de registrar_venta: candado Demo, relectura
+//   del inventario y verificación del total.
+
+import { ArgumentosInvalidos, cordobas, ejecutar, plural } from './ejecutores.js';
+
+const PALABRAS = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
+const SI = /^(s[ií]|dale|confirmo|ok|correcto|hacelo|hazlo|adelante)(?![\p{L}\p{N}])/iu;
+const NO = /^(no|cancel[aá]|cancelar|mejor no)(?![\p{L}\p{N}])/iu;
+const SALIR = /^(salir|despu[eé]s|luego|m[aá]s tarde|ahora no)(?![\p{L}\p{N}])/iu;
+
+/** «3», «el 3», «tres», «2,5» -> número; si no, null. */
+export function leerNumero(frase) {
+  const t = String(frase ?? '').trim().toLowerCase().replace(/^(el|la|los|las|son|vend[ií])\s+/, '');
+  const m = t.match(/^(\d+(?:[.,]\d+)?)(?![\p{L}\p{N}])/u);
+  if (m) return Number(m[1].replace(',', '.'));
+  const w = t.match(/^\p{L}+/u)?.[0];
+  return w && Object.hasOwn(PALABRAS, w) ? PALABRAS[w] : null;
+}
+
+function unidadDe(p, cantidad) {
+  return p.unidad && p.unidad !== 'unidad' ? plural(p.unidad, cantidad) : cantidad === 1 ? 'unidad' : 'unidades';
+}
+
+export class GuiaPrimeraVenta {
+  /**
+   * @param {object} opts
+   * @param {object} opts.nortex      Puerto de Nortex (con leerProducto, turnoActual, abrirCaja, resumenDelDia).
+   * @param {Array}  opts.productos   [{ id, nombre }] recién dados de alta.
+   * @param {object} [opts.env]
+   */
+  constructor({ nortex, productos = [], env = process.env }) {
+    this.nortex = nortex;
+    this.env = env;
+    this.ids = [];
+    this.agregarProductos(productos);
+    this.paso = 'inicio';
+    this.opciones = [];
+    this.elegido = null;
+    this.cantidad = null;
+    this.venta = null;
+  }
+
+  get terminada() {
+    return this.paso === 'hecho';
+  }
+
+  agregarProductos(productos) {
+    for (const p of productos) if (p?.id && !this.ids.includes(p.id)) this.ids.push(p.id);
+  }
+
+  async iniciar() {
+    const encabezado = 'Ahora le enseño a vender: registremos juntos su primera venta, en 3 pasos.';
+    const turno = await this.nortex.turnoActual();
+    if (!turno) {
+      this.paso = 'caja';
+      return {
+        texto: `${encabezado}\nPaso 1 de 3 — abrir la caja. ¿Con cuánto efectivo empieza hoy? (por ejemplo: 500)`,
+        guia: this.paso,
+      };
+    }
+    const siguiente = await this._pedirProducto();
+    return { texto: `${encabezado}\nPaso 1 de 3 — la caja: ya está abierta, así que este paso ya está.\n${siguiente}`, guia: this.paso };
+  }
+
+  /** Vuelve a mostrar el paso en curso (p. ej. después de agregar otro producto). */
+  async retomar() {
+    if (this.paso === 'pausa') this.paso = this.pasoPrevio ?? 'inicio';
+    if (this.paso === 'inicio') return this.iniciar();
+    if (this.paso === 'producto' || this.paso === 'cantidad' || this.paso === 'confirmar') {
+      return { texto: `Sigamos con su primera venta.\n${await this._pedirProducto()}`, guia: this.paso };
+    }
+    if (this.paso === 'caja') return { texto: 'Sigamos con su primera venta. ¿Con cuánto efectivo abre la caja?', guia: this.paso };
+    return null;
+  }
+
+  /**
+   * Responde una frase si es una respuesta de la guía; si no, devuelve null
+   * para que el asistente la atienda normalmente.
+   */
+  async responder(frase) {
+    const f = String(frase ?? '').trim();
+    if (this.paso === 'hecho' || this.paso === 'inicio') return null;
+    if (SALIR.test(f) && this.paso !== 'pausa') {
+      this.pasoPrevio = this.paso;
+      this.paso = 'pausa';
+      return { texto: 'Está bien, lo dejamos para después. Cuando quiera, diga «primera venta» y seguimos.', guia: this.paso };
+    }
+    if (this.paso === 'pausa') {
+      return /primera venta/i.test(f) ? this.retomar() : null;
+    }
+
+    if (this.paso === 'caja') {
+      const efectivo = leerNumero(f);
+      if (efectivo === null || efectivo < 0) return null;
+      await this.nortex.abrirCaja(efectivo);
+      const turno = await this.nortex.turnoActual();
+      if (!turno) return { texto: 'Mandé a abrir la caja pero Nortex no la muestra abierta. No sigo hasta que esté abierta.', guia: this.paso };
+      return { texto: `Caja abierta con ${cordobas(efectivo)}. Paso 1 listo.\n${await this._pedirProducto()}`, guia: this.paso };
+    }
+
+    if (this.paso === 'producto') {
+      const n = leerNumero(f);
+      if (n === null || !Number.isInteger(n)) return null;
+      const p = this.opciones[n - 1];
+      if (!p) return { texto: `Toque un número del 1 al ${this.opciones.length}.`, guia: this.paso };
+      if (!(Number(p.stock) > 0)) return { texto: `${p.nombre} no tiene existencia. Elija otro número.`, guia: this.paso };
+      this.elegido = p;
+      this.paso = 'cantidad';
+      return { texto: `¿Cuántas ${unidadDe(p, 2)} de ${p.nombre} vendió? (hay ${p.stock})`, guia: this.paso };
+    }
+
+    if (this.paso === 'cantidad') {
+      const n = leerNumero(f);
+      if (n === null) return null;
+      if (!(n > 0)) return { texto: 'La cantidad tiene que ser mayor que cero.', guia: this.paso };
+      this.cantidad = n;
+      this.paso = 'confirmar';
+      const p = this.elegido;
+      return {
+        texto:
+          `Paso 3 de 3 — confirmar. Voy a registrar: ${n} ${unidadDe(p, n)} de ${p.nombre} a ${cordobas(p.precio)} cada una, pago en efectivo. ` +
+          'El total lo calcula Nortex al guardar. ¿Confirma? (sí/no)',
+        guia: this.paso,
+      };
+    }
+
+    if (this.paso === 'confirmar') {
+      if (NO.test(f)) {
+        this.elegido = null;
+        this.cantidad = null;
+        return { texto: `Cancelado, no registré nada.\n${await this._pedirProducto()}`, guia: this.paso };
+      }
+      if (!SI.test(f)) return null;
+      return this._registrar();
+    }
+    return null;
+  }
+
+  async _pedirProducto() {
+    // Precio y existencia vienen de Nortex en este momento, no de memoria.
+    const leidos = [];
+    for (const id of this.ids) {
+      const p = await this.nortex.leerProducto(id);
+      if (p) leidos.push(p);
+    }
+    this.opciones = leidos;
+    this.paso = 'producto';
+    if (leidos.length === 0) {
+      return 'No encuentro productos suyos para vender. Agregue uno y seguimos.';
+    }
+    return [
+      'Paso 2 de 3 — qué vendió. Toque el número del producto:',
+      ...leidos.map((p, i) => `${i + 1}) ${p.nombre} — ${cordobas(p.precio)} (hay ${p.stock})`),
+    ].join('\n');
+  }
+
+  async _registrar() {
+    const p = this.elegido;
+    let r;
+    try {
+      r = await ejecutar(
+        'registrar_venta',
+        { items: [{ producto: p.nombre, productoId: p.id, cantidad: this.cantidad }], forma_pago: 'efectivo' },
+        this.nortex,
+        this.env,
+      );
+    } catch (err) {
+      if (err instanceof ArgumentosInvalidos) {
+        this.paso = 'producto';
+        return { texto: `${err.message}\n${await this._pedirProducto()}`, guia: this.paso };
+      }
+      throw err;
+    }
+    this.venta = r.datos;
+    this.paso = 'hecho';
+    const queda = r.datos.existencias?.find((e) => e.productoId === p.id);
+    const resumen = await this.nortex.resumenDelDia();
+    return {
+      texto: [
+        `¡Primera venta hecha! Factura ${r.datos.numeroFactura} por ${cordobas(r.datos.total)}.` +
+          (queda ? ` A ${queda.nombre} le quedan ${queda.stock}.` : ''),
+        '',
+        describirResumen(resumen),
+        '',
+        `De ahora en adelante, para vender solo dígame, por ejemplo: «vendí 2 de ${p.nombre}».`,
+      ].join('\n'),
+      guia: this.paso,
+      venta: r.datos,
+      resumen,
+    };
+  }
+}
+
+/** Resumen del día en lenguaje simple. Todos los números son los del reporte de Nortex. */
+export function describirResumen(r) {
+  if (!r || !r.cantidad) return 'Hoy todavía no hay ventas registradas.';
+  const partes = [
+    `Así va su día (${r.fecha}): lleva ${cordobas(r.total)} vendidos en ${r.cantidad} ${r.cantidad === 1 ? 'venta' : 'ventas'}.`,
+  ];
+  if (r.ticketPromedio !== null && r.ticketPromedio !== undefined) {
+    partes.push(`Cada cliente le compró en promedio ${cordobas(r.ticketPromedio)}.`);
+  }
+  if (r.formasPago?.length) {
+    partes.push(`Cobró: ${r.formasPago.map((f) => `${f.forma} (${f.ventas})`).join(', ')}.`);
+  }
+  if (r.masVendidos?.length) {
+    partes.push(`Lo que más salió: ${r.masVendidos.map((m) => (m.cantidad === null ? m.nombre : `${m.nombre} (${m.cantidad})`)).join(', ')}.`);
+  }
+  return partes.join(' ');
+}
