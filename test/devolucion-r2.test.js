@@ -16,7 +16,7 @@ import { Asistente } from '../src/asistente.js';
 import { ejecutarAlta } from '../src/alta-productos.js';
 import { correrAceptacion } from '../src/corrida.js';
 import { ejecutar } from '../src/ejecutores.js';
-import { GuiaPrimeraVenta } from '../src/guia.js';
+import { GuiaPrimeraVenta, describirResumen } from '../src/guia.js';
 import { nortexFalso } from './fakes.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -163,4 +163,34 @@ test('J3 alta por foto: un renglón que vuelve con otro costo no cuenta como cre
   const r = await ejecutarAlta(nortex, [ARROZ], {});
   assert.equal(r.creados.length, 0);
   assert.equal(r.omitidos[0].codigo, 'VERIFICACION_FALLIDA');
+});
+
+// ── J4: resumen del día sin total ────────────────────────────────────────
+
+function nortexConResumen(cambio) {
+  const nortex = nortexFalso();
+  const resumen = nortex.resumenDelDia;
+  nortex.resumenDelDia = async () => ({ ...(await resumen()), ...cambio });
+  return nortex;
+}
+
+test('J4 corrida: un resumen con total null no se muestra como C$0 ni deja la aceptación COMPLETA', async () => {
+  const ev = await corrida(nortexConResumen({ total: null }));
+  const salida = ev.pasos.find((p) => p.paso === '3c. Guía: confirma')?.salida ?? '';
+  assert.doesNotMatch(salida, /C\$0\.00 vendidos/, 'mostró un cero que Nortex no dio');
+  assert.match(salida, /Nortex no informó el total/);
+  assert.notEqual(ev.resultado, 'COMPLETA');
+  assert.equal(ev.chequeos.resumen.ok, false);
+});
+
+test('J4 corrida: un resumen con total menor que la venta recién hecha tampoco aprueba', async () => {
+  const ev = await corrida(nortexConResumen({ total: 0 }));
+  assert.notEqual(ev.resultado, 'COMPLETA');
+  assert.equal(ev.chequeos.resumen.ok, false);
+});
+
+test('J4 describirResumen: cantidad o promedio que faltan se dicen, no se inventan', () => {
+  const texto = describirResumen({ fecha: '2026-11-24', total: 78, cantidad: null, ticketPromedio: null, formasPago: [], masVendidos: [] });
+  assert.doesNotMatch(texto, /todavía no hay ventas/, 'una cantidad que falta no es «cero ventas»');
+  assert.match(texto, /Nortex no informó/);
 });
