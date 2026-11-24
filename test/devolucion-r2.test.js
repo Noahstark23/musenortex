@@ -205,3 +205,55 @@ test('J4 raíz: «ventas de hoy» sin total dice que falta, no «C$0»', async (
   nortex.ventasDeHoy = async () => ({ total: null, cantidad: 1 });
   await assert.rejects(() => ejecutar('ventas_de_hoy', {}, nortex, {}), { name: 'VerificacionFallida', message: /no informó el total/ });
 });
+
+// ── J5: «sí, pero …» es una corrección, no un sí ─────────────────────────
+
+test('J5 guía: «sí, pero solo una» no registra las dos propuestas', async () => {
+  const { nortex, g } = await guiaPropuesta();
+  await g.responder('sí, pero solo una');
+  assert.equal(nortex.ventas.length, 0, 'vendió dos unidades ignorando la corrección a una');
+  assert.equal(nortex.productos[0].stock, 10);
+  assert.equal(nortex.escrituras.length, 0);
+});
+
+test('J5 guía: otras confirmaciones con corrección tampoco escriben', async () => {
+  for (const frase of ['sí pero 3', 'dale, mejor tres', 'ok, aunque son 3', 'sí, no, espere', 'sí 3']) {
+    const { nortex, g } = await guiaPropuesta();
+    await g.responder(frase);
+    assert.equal(nortex.ventas.length, 0, `«${frase}» registró la venta`);
+  }
+});
+
+test('J5 guía: un «sí» limpio (con o sin puntuación o cortesía) sigue registrando', async () => {
+  for (const frase of ['sí', 'Sí.', 'si!', 'dale', 'ok', 'sí, por favor', 'sí, confirmo']) {
+    const { nortex, g } = await guiaPropuesta();
+    const r = await g.responder(frase);
+    assert.equal(nortex.ventas.length, 1, `«${frase}» no registró: ${r?.texto}`);
+  }
+});
+
+test('J5 guía: «sí, pero solo una» pide la cantidad de nuevo y con el nuevo «sí» registra UNA', async () => {
+  const { nortex, g } = await guiaPropuesta();
+  const r = await g.responder('sí, pero solo una');
+  assert.ok(r, 'la corrección tiene que contestarse en la guía, no perderse');
+  assert.match(r.texto, /¿Confirma\?/);
+  assert.match(r.texto, /1 unidad de Jabón/);
+  const r2 = await g.responder('sí');
+  assert.equal(r2.guia, 'hecho', r2.texto);
+  assert.equal(nortex.ventas.length, 1);
+  assert.equal(nortex.ventas[0].total, 18);
+  assert.equal(nortex.productos[0].stock, 9);
+});
+
+test('J5 asistente: «sí, pero a 25» ante un alta pendiente no la ejecuta con el precio viejo', async () => {
+  const nortex = nortexFalso();
+  const ember = emberGuion([
+    { name: 'agregar_producto', arguments: JSON.stringify({ nombre: 'Arroz', precio: 18, stock_inicial: 20 }) },
+    { name: 'agregar_producto', arguments: JSON.stringify({ nombre: 'Arroz', precio: 25, stock_inicial: 20 }) },
+  ]);
+  const asistente = new Asistente({ ember, nortex, env: {} });
+  await asistente.decir('agregá 20 de arroz a 18');
+  assert.ok(asistente.pendiente);
+  await asistente.decir('sí, pero a 25');
+  assert.equal(nortex.productos.length, 0, 'creó el producto a C$18 aunque el dueño corrigió a 25');
+});
