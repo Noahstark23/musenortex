@@ -14,16 +14,16 @@
 //   NUNCA la vuelve a registrar sola: puede que ya esté en Nortex.
 
 import { ArgumentosInvalidos, PropuestaVencida, cordobas, ejecutar, hayNumero, plural, unidadNortex } from './ejecutores.js';
+import { correccion, empiezaConSi, esSi } from './confirmacion.js';
 import { TenantNoEsDemo, assertDemo } from './nortex-demo.js';
 
 const PALABRAS = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
-const SI = /^(s[ií]|dale|confirmo|ok|correcto|hacelo|hazlo|adelante)(?![\p{L}\p{N}])/iu;
 const NO = /^(no|cancel[aá]|cancelar|mejor no)(?![\p{L}\p{N}])/iu;
 const SALIR = /^(salir|despu[eé]s|luego|m[aá]s tarde|ahora no)(?![\p{L}\p{N}])/iu;
 
 /** «3», «el 3», «tres», «2,5» -> número; si no, null. */
 export function leerNumero(frase) {
-  const t = String(frase ?? '').trim().toLowerCase().replace(/^(el|la|los|las|son|vend[ií])\s+/, '');
+  const t = String(frase ?? '').trim().toLowerCase().replace(/^(el|la|los|las|son|con|vend[ií])\s+/, '');
   const m = t.match(/^(\d+(?:[.,]\d+)?)(?![\p{L}\p{N}])/u);
   if (m) return Number(m[1].replace(',', '.'));
   const w = t.match(/^\p{L}+/u)?.[0];
@@ -103,7 +103,7 @@ export class GuiaPrimeraVenta {
       return { texto: 'Un momento: estoy guardando en Nortex. No lo repito.', guia: this.paso };
     }
     if (this.paso === 'revisar') {
-      if (!SI.test(f)) return null;
+      if (!empiezaConSi(f)) return null;
       return {
         texto: 'No repito la venta: puede que ya haya quedado registrada. Revise las ventas de hoy en Nortex antes de volver a cobrarla.',
         guia: this.paso,
@@ -132,7 +132,21 @@ export class GuiaPrimeraVenta {
         this.paso = 'caja';
         return { texto: 'No abrí la caja. ¿Con cuánto efectivo empieza hoy?', guia: this.paso };
       }
-      if (!SI.test(f)) return null;
+      // «sí, pero con 300»: corrección, se vuelve a proponer; abrir la caja
+      // también es una escritura y solo la autoriza un «sí» limpio.
+      const cambio = correccion(f);
+      if (cambio !== null) {
+        const efectivo = leerNumero(cambio);
+        if (efectivo !== null && efectivo >= 0) {
+          this.efectivo = efectivo;
+          return { texto: `Entendido, no abrí la caja todavía. Voy a abrirla con ${cordobas(efectivo)}. ¿Confirma? (sí/no)`, guia: this.paso };
+        }
+        return {
+          texto: `No abrí la caja: me dijo «sí» con un cambio («${cambio}») que no entendí. Dígame «sí» para abrirla con ${cordobas(this.efectivo)}, «no» para cancelar, o el monto correcto.`,
+          guia: this.paso,
+        };
+      }
+      if (!esSi(f)) return null;
       return this._abrirCaja();
     }
 
@@ -162,7 +176,21 @@ export class GuiaPrimeraVenta {
         this.propuesta = null;
         return { texto: `Cancelado, no registré nada.\n${await this._pedirProducto()}`, guia: this.paso };
       }
-      if (!SI.test(f)) return null;
+      // «sí, pero solo una»: es una corrección. No se registra; se vuelve a
+      // proponer con el cambio y se pide otro «sí».
+      const cambio = correccion(f);
+      if (cambio !== null) {
+        const n = leerNumero(cambio);
+        if (n !== null && n > 0) {
+          this.cantidad = n;
+          return { texto: `Entendido, no registré nada todavía.\n${this._proponer()}`, guia: this.paso };
+        }
+        return {
+          texto: `No registré nada: me dijo «sí» con un cambio («${cambio}») que no entendí. Dígame «sí» para registrarla tal cual, «no» para cancelar, o la cantidad correcta.`,
+          guia: this.paso,
+        };
+      }
+      if (!esSi(f)) return null;
       return this._registrar();
     }
     return null;

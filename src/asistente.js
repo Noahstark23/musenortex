@@ -18,6 +18,7 @@ import {
   prepararPropuesta,
 } from './alta-productos.js';
 import { BudgetExceeded } from './budget.js';
+import { empiezaConSi, esSi } from './confirmacion.js';
 import { ArgumentosInvalidos, cordobas, describirAccion, ejecutar, soportada, validar } from './ejecutores.js';
 import { GuiaPrimeraVenta } from './guia.js';
 import { getTool } from './tools.js';
@@ -34,7 +35,7 @@ export const SYSTEM_PROMPT = [
 ].join('\n');
 
 // Sin \b: en JavaScript «í» no cuenta como letra para \b y «sí» no cerraría.
-const SI = /^(s[ií]|dale|confirmo|confirmado|ok|okay|correcto|hacelo|hazlo|adelante)(?![\p{L}\p{N}])/iu;
+// Qué es un «sí» que autoriza está en src/confirmacion.js (lo comparte la guía).
 const NO = /^(no|cancel[aá]|cancelar|mejor no|dej[aá]lo)(?![\p{L}\p{N}])/iu;
 const SALTAR = /^(saltar|s[aá]ltelo|s[aá]ltalo|omitir|ese no|no s[eé]|no lo s[eé])(?![\p{L}\p{N}])/iu;
 
@@ -133,7 +134,7 @@ export class Asistente {
       const n = leerCifra(frase);
       if (n === null) {
         // «sí» no es una cifra: se repite la pregunta en vez de mandarlo al modelo.
-        if (SI.test(frase)) return { texto: `Necesito el número. ${preguntaDeAclaracion(item)}`, aclaracion: true };
+        if (empiezaConSi(frase)) return { texto: `Necesito el número. ${preguntaDeAclaracion(item)}`, aclaracion: true };
         return null;
       }
       const campo = item.faltan[0];
@@ -185,7 +186,9 @@ export class Asistente {
     if (frase === '') return { texto: 'No le escuché. ¿Me lo repite?' };
 
     if (this.pendiente) {
-      if (SI.test(frase)) return this._confirmar();
+      // Solo un «sí» limpio ejecuta lo pendiente; «sí, pero …» es una
+      // corrección y cae abajo: se descarta lo pendiente y se vuelve a proponer.
+      if (esSi(frase)) return this._confirmar();
       if (NO.test(frase)) {
         this.pendiente = null;
         const g = await this._guiarTrasAlta([]);

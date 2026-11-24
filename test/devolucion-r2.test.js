@@ -257,3 +257,16 @@ test('J5 asistente: «sí, pero a 25» ante un alta pendiente no la ejecuta con 
   await asistente.decir('sí, pero a 25');
   assert.equal(nortex.productos.length, 0, 'creó el producto a C$18 aunque el dueño corrigió a 25');
 });
+
+test('J5 raíz: abrir la caja con «sí, pero con 300» no abre con 500; se vuelve a proponer', async () => {
+  const nortex = nortexFalso({ cajaAbierta: false, productos: [{ id: 'p1', nombre: 'Jabón', precio: 18, stock: 10 }] });
+  const g = new GuiaPrimeraVenta({ nortex, productos: [{ id: 'p1' }], env: {} });
+  await g.iniciar();
+  await g.responder('500');
+  const r = await g.responder('sí, pero con 300');
+  assert.deepEqual(nortex.escrituras, [], 'abrió la caja sin un «sí» limpio');
+  assert.match(r.texto, /C\$300\.00\. ¿Confirma\?/);
+  await g.responder('sí');
+  assert.deepEqual(nortex.escrituras, ['abrirCaja']);
+  assert.equal((await nortex.turnoActual()).efectivo, 300);
+});
