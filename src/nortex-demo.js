@@ -69,7 +69,9 @@ export async function assertDemo(nortex, env = process.env) {
   let id;
   try {
     ({ nombre, id } = (await nortex.identidad()) ?? {});
-  } catch {
+  } catch (err) {
+    // Sin sesión no hay escritura igual; se deja ver la causa exacta.
+    if (err?.code === 'LOGIN_DEMO_FALLIDO' || err?.code === 'CREDENCIAL_DEMO_INVALIDA') throw err;
     nombre = undefined;
   }
   if (!nombre || normalizar(nombre) !== normalizar(esperado)) {

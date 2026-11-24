@@ -67,7 +67,8 @@ const VALIDAR = {
   agregar_producto: (a) => ({
     nombre: texto(a.nombre, 'nombre'),
     precio: numero(a.precio, 'precio', { positivo: true }),
-    stock_inicial: a.stock_inicial === undefined ? 0 : numero(a.stock_inicial, 'unidades'),
+    // Sin cantidad no se asume cero: el asistente la pregunta antes de llegar acá.
+    stock_inicial: numero(a.stock_inicial, 'unidades'),
     ...(a.costo === undefined || a.costo === null ? {} : { costo: numero(a.costo, 'costo') }),
     ...(typeof a.unidad === 'string' && a.unidad.trim() ? { unidad: a.unidad.trim() } : {}),
   }),

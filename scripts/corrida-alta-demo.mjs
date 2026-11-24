@@ -4,7 +4,16 @@
 //   -> alta por texto dictado -> «sí» -> relectura
 //   -> primera venta guiada -> relectura del inventario -> resumen del día.
 //
-//   node scripts/corrida-alta-demo.mjs --evidencia /tmp/x/evidencia.json [--modelo-guion]
+//   node scripts/corrida-alta-demo.mjs --evidencia /tmp/x/evidencia.json [--modelo-guion [--sufijo L2]]
+//
+// Resultado: COMPLETA (exit 0) SOLO si todos los chequeos contra la relectura
+// dan ok — productos de la foto (precio, costo, existencia), producto dictado,
+// stock después de la venta y la bitácora de auditoría de Nortex. Si uno no
+// coincide: FALLIDA, exit 1. Si algo se interrumpe: INTERRUMPIDA, exit 1.
+//
+// --sufijo (solo con --modelo-guion): agrega « <sufijo>» a los nombres del
+// guion para poder repetir la corrida sin chocar con el anti-duplicado. La
+// evidencia lo registra.
 //
 // Nortex: SIEMPRE real (API con la sesión del Demo, candado de tenant antes
 // de cada escritura). Modelo: Muse Ember real si hay META_MODEL_API_KEY. Sin
@@ -21,6 +30,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { Asistente } from '../src/asistente.js';
+import { correrAceptacion } from '../src/corrida.js';
 import { abrirSesionDemo } from '../src/demo-sesion.js';
 import { API_KEY_ENV, EmberClient } from '../src/ember-client.js';
 import { REGISTRO_GASTO_PATH, RESUMEN_GASTO_PATH, escribirResumenGasto } from '../src/gasto.js';
@@ -41,8 +51,17 @@ if (rutaEvidencia.startsWith(RAIZ)) {
   process.exit(2);
 }
 
+const iSuf = args.indexOf('--sufijo');
+const sufijo = iSuf >= 0 ? String(args[iSuf + 1] ?? '').trim() : '';
+if (iSuf >= 0 && (!conGuion || !sufijo)) {
+  console.error('--sufijo necesita un valor y solo vale con --modelo-guion (la foto real no cambia de nombres).');
+  process.exit(2);
+}
+const conSufijo = (n) => (sufijo ? `${n} ${sufijo}` : n);
 const FRASE_VOZ = 'agregá 20 libras de azúcar morena a 20 córdobas';
+const VOZ = { nombre: conSufijo('Azúcar morena'), precio: 20, stock: 20 };
 const factura = JSON.parse(readFileSync(join(RAIZ, 'fixtures', 'factura-sintetica.json'), 'utf8'));
+factura.renglones = factura.renglones.map((r) => ({ ...r, nombre: conSufijo(r.nombre) }));
 const foto = { base64: readFileSync(join(RAIZ, 'fixtures', 'factura-sintetica.jpg')).toString('base64'), mime: 'image/jpeg' };
 
 // ── Modelo ───────────────────────────────────────────────────────────────
@@ -55,7 +74,7 @@ if (process.env[API_KEY_ENV]) {
   modelo = 'GUION';
   const guion = [
     { name: 'proponer_productos', arguments: { productos: factura.renglones } },
-    { name: 'agregar_producto', arguments: { nombre: 'Azúcar morena', precio: 20, stock_inicial: 20, unidad: 'libra' } },
+    { name: 'agregar_producto', arguments: { nombre: VOZ.nombre, precio: VOZ.precio, stock_inicial: VOZ.stock, unidad: 'libra' } },
   ];
   const transport = async () => {
     const paso = guion.shift();
@@ -89,61 +108,26 @@ const evidencia = {
   encargo: 'N-ACTIVACION-20261123-01',
   inicio: new Date().toISOString(),
   modelo,
+  sufijo: sufijo || null,
   nortex: { base: sesion.base, negocio, tenantId: sesion.tenantId, rol: sesion.rol, candadoTenantId: env.NORTEX_DEMO_TENANT_ID ?? null },
   pasos: [],
 };
 const asistente = new Asistente({ ember, nortex, env, alGastar: () => modelo === 'MUSE_EMBER' && escribirResumenGasto(REGISTRO_GASTO_PATH, RESUMEN_GASTO_PATH, ember.budgetCapUsd) });
 
-async function paso(nombre, entrada, hacer) {
-  console.log(`\n=== ${nombre} ===\n> ${entrada}`);
-  const r = await hacer();
-  console.log(r.texto);
-  evidencia.pasos.push({ paso: nombre, entrada, salida: r.texto, datos: r.datos ?? r.venta ?? null, resumen: r.resumen ?? null });
-  return r;
-}
-
-async function releer(nombre, ids) {
-  const filas = [];
-  for (const id of ids) filas.push(await nortex.leerProducto(id));
-  console.log(`\n--- Relectura independiente (${nombre}): GET /api/products?ids=… ---`);
-  for (const p of filas) console.log(p ? `${p.id} | ${p.nombre} | precio ${p.precio} | costo ${p.costo} | stock ${p.stock} ${p.unidad}` : 'NO ENCONTRADO');
-  evidencia.pasos.push({ paso: `relectura: ${nombre}`, productos: filas });
-  return filas;
-}
-
 try {
-  // 1) Alta por foto.
-  const prop = await paso('1a. Foto de factura -> propuesta', `[foto ${foto.mime}, ${Buffer.from(foto.base64, 'base64').length} bytes]`, () => asistente.recibirFoto(foto));
-  if (!asistente.pendiente) throw new Error('La propuesta no quedó pendiente de confirmación.');
-  const alta = await paso('1b. Un toque: «sí»', 'sí', () => asistente.decir('sí'));
-  const idsFoto = alta.datos.creados.map((c) => c.id);
-  const relFoto = await releer('alta por foto', idsFoto);
-  evidencia.chequeoFoto = factura.renglones.map((r) => {
-    const p = relFoto.find((x) => x?.nombre === r.nombre);
-    return { nombre: r.nombre, esperado: { precio: r.precio, costo: r.costo, stock: r.cantidad }, leido: p ? { id: p.id, precio: p.precio, costo: p.costo, stock: p.stock } : null, ok: !!p && p.precio === r.precio && p.costo === r.costo && p.stock === r.cantidad };
+  await correrAceptacion({
+    asistente,
+    nortex,
+    foto,
+    renglones: factura.renglones,
+    voz: { frase: FRASE_VOZ, ...VOZ },
+    venta: { producto: conSufijo('Frijol negro (libra)'), cantidad: 3 },
+    evidencia,
   });
-  void prop;
-
-  // 2) Alta por voz / texto dictado.
-  await paso('2a. Texto dictado -> propuesta', FRASE_VOZ, () => asistente.decir(FRASE_VOZ));
-  const voz = await paso('2b. Un toque: «sí»', 'sí', () => asistente.decir('sí'));
-  await releer('alta por voz', [voz.datos.id]);
-
-  // 3) Primera venta guiada: Frijol negro (número 2 de la lista), 3 libras.
-  await paso('3a. Guía: elige producto', '2', () => asistente.decir('2'));
-  await paso('3b. Guía: cantidad', '3', () => asistente.decir('3'));
-  const venta = await paso('3c. Guía: confirma', 'sí', () => asistente.decir('sí'));
-  if (venta.guia !== 'hecho') throw new Error('La guía no cerró la venta.');
-  await releer('inventario después de la venta', venta.venta.items.map((i) => i.productoId));
-  evidencia.resultado = 'COMPLETA';
-} catch (err) {
-  evidencia.resultado = 'INTERRUMPIDA';
-  evidencia.error = { nombre: err.name, codigo: err.code ?? null, mensaje: err.message };
-  console.error(`\nINTERRUMPIDA — ${err.name}: ${err.message}`);
-  process.exitCode = 1;
+  if (evidencia.resultado !== 'COMPLETA') process.exitCode = 1;
 } finally {
   evidencia.fin = new Date().toISOString();
   evidencia.llamadasNortex = bitacora;
   writeFileSync(rutaEvidencia, JSON.stringify(evidencia, null, 2));
-  console.log(`\nEvidencia: ${rutaEvidencia} · llamadas a Nortex: ${bitacora.length} · modelo: ${modelo}`);
+  console.log(`\nResultado: ${evidencia.resultado} · evidencia: ${rutaEvidencia} · llamadas a Nortex: ${bitacora.length} · modelo: ${modelo}`);
 }

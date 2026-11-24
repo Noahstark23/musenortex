@@ -1,0 +1,59 @@
+// Chequeos de la corrida de aceptación (scripts/corrida-alta-demo.mjs).
+//
+// Funciones puras: comparan lo esperado con lo que se RELEYÓ de Nortex. La
+// corrida solo puede terminar COMPLETA si todos los chequeos dan ok; un
+// número que no coincide la deja FALLIDA con salida distinta de cero.
+
+function igual(a, b) {
+  return a !== null && a !== undefined && b !== null && b !== undefined && Math.abs(Number(a) - Number(b)) < 0.005;
+}
+
+/**
+ * @param {Array} esperados [{ nombre, precio, costo?, stock }]
+ * @param {Array} leidos    Relectura por ID (puede traer null si un ID no apareció).
+ */
+export function chequearProductos(esperados, leidos) {
+  const filas = esperados.map((e) => {
+    const p = leidos.find((x) => x && x.nombre === e.nombre) ?? null;
+    const ok =
+      !!p &&
+      igual(p.precio, e.precio) &&
+      igual(p.stock, e.stock) &&
+      (e.costo === undefined || igual(p.costo, e.costo));
+    return { nombre: e.nombre, esperado: e, leido: p ? { id: p.id, precio: p.precio, costo: p.costo, stock: p.stock } : null, ok };
+  });
+  const huerfanos = leidos.filter((x) => !x).length;
+  const ok = filas.length > 0 && filas.every((f) => f.ok) && huerfanos === 0 && leidos.length === esperados.length;
+  return { ok, filas, idsSinRelectura: huerfanos, leidos: leidos.length, esperados: esperados.length };
+}
+
+/** La venta tiene factura y el stock del producto bajó exactamente la cantidad vendida. */
+export function chequearVenta({ stockAntes, despues, cantidad, venta }) {
+  const esperado = Number(stockAntes) - Number(cantidad);
+  const ok = !!venta?.numeroFactura && !!despues && igual(despues.stock, esperado);
+  return { ok, factura: venta?.numeroFactura ?? null, total: venta?.total ?? null, stockAntes, stockEsperado: esperado, stockLeido: despues?.stock ?? null };
+}
+
+/**
+ * Busca en la bitácora de Nortex un PRODUCT_CREATED por cada producto, un
+ * SALE_CREATED por la venta y, si se abrió caja, un SHIFT_OPENED.
+ */
+export function chequearAuditoria(registros, { productoIds = [], ventaId = null, turnoId = null } = {}) {
+  const de = (accion, campo, id) =>
+    registros.find((r) => r.accion === accion && (r.detalles?.[campo] === id || r.detalles?.after?.[campo] === id)) ?? null;
+  const buscados = [
+    ...productoIds.map((id) => ({ accion: 'PRODUCT_CREATED', id, r: de('PRODUCT_CREATED', 'productId', id) })),
+    ...(ventaId ? [{ accion: 'SALE_CREATED', id: ventaId, r: de('SALE_CREATED', 'saleId', ventaId) }] : []),
+    ...(turnoId ? [{ accion: 'SHIFT_OPENED', id: turnoId, r: de('SHIFT_OPENED', 'shiftId', turnoId) }] : []),
+  ];
+  const encontrados = buscados.filter((b) => b.r).map((b) => ({ accion: b.accion, id: b.id, registro: b.r.id, fecha: b.r.fecha, usuario: b.r.usuario }));
+  const faltan = buscados.filter((b) => !b.r).map((b) => ({ accion: b.accion, id: b.id }));
+  return { ok: buscados.length > 0 && faltan.length === 0, encontrados, faltan };
+}
+
+/** COMPLETA solo si hay chequeos y todos dieron ok. */
+export function veredicto(chequeos) {
+  const lista = Object.entries(chequeos);
+  const fallidos = lista.filter(([, c]) => !c?.ok).map(([k]) => k);
+  return { resultado: lista.length > 0 && fallidos.length === 0 ? 'COMPLETA' : 'FALLIDA', fallidos };
+}

@@ -44,10 +44,12 @@ Muse Ember cuesta **US$0,10 por millón de tokens de entrada** y **US$0,50 por m
 | `src/alta-productos.js` | Alta con IA: foto de factura → Ember → propuesta → «sí» → alta en lote con relectura. |
 | `src/guia.js` | «El asistente enseña»: primera venta guiada en 3 pasos y resumen del día, sin llamar al modelo. |
 | `scripts/corrida-alta-demo.mjs` | Corrida de aceptación contra el Demo (evidencia JSON fuera del repo). |
+| `src/corrida.js` · `src/aceptacion.js` | Cuerpo de la corrida y sus chequeos: COMPLETA solo si relectura, venta y auditoría coinciden. |
+| `src/cli.js` | Línea de comandos conectada al Demo real: sesión perezosa (un login), «foto <ruta>», códigos de salida. |
 | `scripts/factura-svg.mjs` | Dibuja la factura sintética de `fixtures/`. |
 | `fixtures/` | Factura de compra sintética (JSON + foto JPG). |
 | `src/gasto.js` | Registro de gasto en el repo: `registro-gasto.jsonl` + resumen `registro-gasto.md`. |
-| `scripts/asistente.mjs` | Línea de comandos del asistente (una frase por línea). |
+| `scripts/asistente.mjs` | Línea de comandos del asistente contra el Demo (una frase por línea; «foto <ruta>» para facturas). |
 | `scripts/check-mcp-transport.mjs` | Comprobación de transporte del MCP (sin credenciales). |
 | `test/` | Tests unitarios con `node:test`. |
 | `TESTS-OUTPUT.txt` | Salida íntegra de la última corrida de la suite. |
@@ -138,19 +140,19 @@ node scripts/asistente.mjs "Agregá el producto Gaseosa Roja 500ml a C$25 con 24
 - **Registro de gasto en el repo:** cada llamada queda en `registro-gasto.jsonl` (hora, modelo, prompt resumido, tokens, costo y acumulado) y `registro-gasto.md` se regenera con el resumen legible. Al llegar al corte de US$8 el asistente se detiene y lo dice.
 - **Un rechazo de la API no se rodea:** la línea de comandos imprime `BLOCKED` con el error exacto y sale con código 3.
 
-La línea de comandos `scripts/asistente.mjs` sigue con el puerto que falla cerrado; la ruta real contra el Demo se usa desde `scripts/corrida-alta-demo.mjs`. El formato de llamadas a herramientas de Ember (`choices[0].message.tool_calls`) y el de imágenes (`image_url` con data URI) no están verificados contra la API real.
+La línea de comandos usa la API de Nortex con la sesión del Demo (se abre en el primer uso, un solo login). `foto /ruta/factura.jpg` manda la foto de una factura. Códigos: 1 error al escribir o verificar en Nortex · 2 falta configuración/credencial o no es el Demo · 3 BLOQUEO de la Meta Model API · 4 corte de presupuesto. El formato de llamadas a herramientas de Ember (`choices[0].message.tool_calls`) y el de imágenes (`image_url` con data URI) no están verificados contra la API real.
 
 ## Alta con IA y primera venta guiada
 
 ```sh
-NORTEX_DEMO_TENANT_ID=<id del Demo> node scripts/corrida-alta-demo.mjs --evidencia /tmp/algo/evidencia.json [--modelo-guion]
+NORTEX_DEMO_TENANT_ID=<id del Demo> node scripts/corrida-alta-demo.mjs --evidencia /tmp/algo/evidencia.json [--modelo-guion [--sufijo R3]]
 ```
 
-1. **Foto de la factura** → Ember lee los renglones con la herramienta forzada `proponer_productos` → el asistente muestra la lista (nombre, existencia, precio de venta, costo) → **«sí»** → cada producto se crea en el Demo, se relee por ID y se informa con su ID. Lo que ya existe con el mismo nombre no se duplica; lo que no trae precio de venta impreso no se agrega y se pregunta.
-2. **Texto dictado** («agregá 20 libras de azúcar morena a 20 córdobas») → `agregar_producto` → aviso si ya hay algo parecido → «sí» → alta con relectura.
-3. **La guía** arranca sola al terminar el alta: caja (la abre si está cerrada), producto por número, cantidad, «sí». La venta la registra Nortex (precio y total los pone Nortex), se relee el inventario y se muestra el resumen del día con los números del reporte de Nortex.
+1. **Foto de la factura** → Ember lee los renglones con la herramienta forzada `proponer_productos` → el asistente muestra la lista (nombre, existencia, precio de venta, costo) → **«sí»** → cada producto se crea en el Demo, se relee por ID y se informa con su ID. Lo que ya existe con el mismo nombre no se duplica; lo que no trae precio de venta impreso o cantidad legible no se agrega: el asistente lo pregunta uno por uno (sin modelo; «saltar» lo deja afuera) y después propone lo aclarado para otro «sí».
+2. **Texto dictado** («agregá 20 libras de azúcar morena a 20 córdobas») → `agregar_producto` → aviso si ya hay algo parecido → «sí» → alta con relectura. Si la frase no trae precio o cantidad, se pregunta; nunca se asume cero.
+3. **La guía** arranca sola al terminar el alta: caja (si está cerrada, pide el efectivo y un «sí», y pasa por el candado Demo), producto por número, cantidad, «sí». Un «sí» repetido mientras se guarda no escribe otra vez; si algo falla después de mandar la venta, la guía NO la vuelve a registrar. La venta la registra Nortex (precio y total los pone Nortex), se relee el inventario y se muestra el resumen del día con los números del reporte de Nortex.
 
-Sin `META_MODEL_API_KEY` la corrida se niega (`BLOCKED`, código 3). Con `--modelo-guion` corre solo la parte de Nortex: las lecturas del modelo salen de un guion fijo y la evidencia lo marca `modelo: "GUION"`.
+Sin `META_MODEL_API_KEY` la corrida se niega (`BLOCKED`, código 3). Con `--modelo-guion` corre solo la parte de Nortex: las lecturas del modelo salen de un guion fijo y la evidencia lo marca `modelo: "GUION"`. `--sufijo` (solo con guion) agrega un sufijo a los nombres para repetir la corrida sin chocar con el anti-duplicado. El resultado es COMPLETA (código 0) solo si coinciden la relectura de cada producto, el stock después de la venta y la bitácora de auditoría de Nortex (`PRODUCT_CREATED`, `SALE_CREATED`, `SHIFT_OPENED`); si no, FALLIDA o INTERRUMPIDA (código 1).
 
 ## Lo que todavía NO hace
 

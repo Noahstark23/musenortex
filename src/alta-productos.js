@@ -5,7 +5,8 @@
 // Regla de confianza: el modelo SOLO transcribe lo que está impreso. No
 // calcula márgenes ni inventa precios de venta: si la factura no trae el
 // precio de venta de un producto, ese producto NO entra al alta y el
-// asistente se lo pregunta al dueño.
+// asistente se lo pregunta al dueño. Lo mismo con la cantidad: si no se leyó,
+// no se asume cero; se pregunta.
 
 import { ArgumentosInvalidos, cordobas, ejecutar, plural } from './ejecutores.js';
 import { assertDemo } from './nortex-demo.js';
@@ -95,12 +96,13 @@ export async function leerFoto(ember, { base64, mime }) {
 }
 
 /**
- * Separa lo que se puede dar de alta (tiene nombre y precio de venta) de lo
- * que hay que preguntar. No toca Nortex ni el modelo.
+ * Separa lo que se puede dar de alta (tiene nombre, precio de venta y
+ * cantidad) de lo que hay que preguntar. No toca Nortex ni el modelo.
+ * Cada incompleto lleva `faltan`: ['precio'], ['cantidad'] o los dos.
  */
 export function prepararPropuesta(renglones) {
   const listos = [];
-  const sinPrecio = [];
+  const incompletos = [];
   const descartados = [];
   const vistos = new Set();
   for (const r of (renglones ?? []).slice(0, MAX_PRODUCTOS_POR_FOTO)) {
@@ -115,40 +117,66 @@ export function prepararPropuesta(renglones) {
       continue;
     }
     vistos.add(clave);
-    const item = {
-      nombre,
-      stock_inicial: numeroOpcional(r.cantidad) ?? 0,
-      ...(numeroOpcional(r.costo) === undefined ? {} : { costo: r.costo }),
-      ...(typeof r.unidad === 'string' && r.unidad.trim() ? { unidad: r.unidad.trim() } : {}),
-    };
-    const precio = numeroOpcional(r.precio);
-    if (precio === undefined || precio === 0) sinPrecio.push(item);
-    else listos.push({ ...item, precio });
+    const item = itemDeAlta({ nombre, precio: r.precio, cantidad: r.cantidad, costo: r.costo, unidad: r.unidad });
+    if (item.faltan) incompletos.push(item);
+    else listos.push(item);
   }
-  return { listos, sinPrecio, descartados };
+  return { listos, incompletos, descartados };
+}
+
+/**
+ * Arma un producto para el alta con lo que se sabe. Lo que no se sabe NO se
+ * rellena: queda en `faltan` para preguntárselo al dueño.
+ */
+export function itemDeAlta({ nombre, precio, cantidad, costo, unidad }) {
+  const item = { nombre: String(nombre).trim() };
+  const c = numeroOpcional(cantidad);
+  if (c !== undefined) item.stock_inicial = c;
+  if (numeroOpcional(costo) !== undefined) item.costo = costo;
+  if (typeof unidad === 'string' && unidad.trim()) item.unidad = unidad.trim();
+  const p = numeroOpcional(precio);
+  if (p !== undefined && p > 0) item.precio = p;
+  const faltan = [...(item.precio === undefined ? ['precio'] : []), ...(item.stock_inicial === undefined ? ['cantidad'] : [])];
+  return faltan.length ? { ...item, faltan } : item;
+}
+
+function unidades(p, n) {
+  return p.unidad ? plural(p.unidad, n) : n === 1 ? 'unidad' : 'unidades';
 }
 
 function linea(p, i) {
-  const cant = `${p.stock_inicial} ${p.unidad ? plural(p.unidad, p.stock_inicial) : p.stock_inicial === 1 ? 'unidad' : 'unidades'}`;
+  const cant = p.stock_inicial === undefined ? 'sin cantidad' : `${p.stock_inicial} ${unidades(p, p.stock_inicial)}`;
   const costo = p.costo === undefined ? '' : ` (costo ${cordobas(p.costo)})`;
   const precio = p.precio === undefined ? 'sin precio de venta' : `a ${cordobas(p.precio)}`;
   return `${i + 1}) ${p.nombre}: ${cant}, ${precio}${costo}`;
 }
 
+/** La pregunta por el primer dato que le falta a un producto. */
+export function preguntaDeAclaracion(item) {
+  if (item.faltan?.[0] === 'precio') {
+    return `¿A cuánto vende ${item.nombre}?${item.costo === undefined ? '' : ` (le costó ${cordobas(item.costo)})`} Dígame el precio, o «saltar».`;
+  }
+  return `¿Cuántas ${unidades(item, 2)} de ${item.nombre} entran? Dígame la cantidad, o «saltar».`;
+}
+
 /** Texto de la propuesta que ve el dueño antes de su «sí». */
-export function describirPropuesta({ listos, sinPrecio }) {
-  if (listos.length === 0 && sinPrecio.length === 0) {
+export function describirPropuesta({ listos, incompletos = [] }, { encabezado } = {}) {
+  if (listos.length === 0 && incompletos.length === 0) {
     return 'No encontré productos en la foto. ¿Me manda otra, más derecha y con buena luz?';
   }
   const partes = [];
   if (listos.length > 0) {
-    partes.push(`Encontré ${listos.length} ${listos.length === 1 ? 'producto' : 'productos'} para agregar:`, ...listos.map(linea));
-  }
-  if (sinPrecio.length > 0) {
     partes.push(
-      '',
-      `A ${sinPrecio.length === 1 ? 'este no le encontré' : 'estos no les encontré'} precio de venta, así que no ${sinPrecio.length === 1 ? 'lo agrego' : 'los agrego'} todavía. Dígame a cuánto ${sinPrecio.length === 1 ? 'lo vende' : 'los vende'}:`,
-      ...sinPrecio.map((p, i) => `- ${linea(p, i).replace(/^\d+\) /, '')}`),
+      encabezado ?? `Encontré ${listos.length} ${listos.length === 1 ? 'producto' : 'productos'} para agregar:`,
+      ...listos.map(linea),
+    );
+  }
+  if (incompletos.length > 0) {
+    const uno = incompletos.length === 1;
+    partes.push(
+      ...(partes.length ? [''] : []),
+      `A ${uno ? 'este le falta' : 'estos les falta'} un dato, así que no ${uno ? 'lo agrego' : 'los agrego'} todavía. Se lo pregunto${listos.length > 0 ? ' después de su «sí»' : ''}:`,
+      ...incompletos.map((p, i) => `- ${linea(p, i).replace(/^\d+\) /, '')}`),
     );
   }
   if (listos.length > 0) {

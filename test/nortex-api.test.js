@@ -180,7 +180,7 @@ test('nortex-api + ejecutores: agregar y vender de punta a punta sobre HTTP fals
 test('nortex-api + candado: si la sesión es de otro negocio, no se manda ningún POST', async () => {
   const h = nortexHttp({ negocio: 'Farmacia de un cliente' });
   const n = puertoNortexApi(SESION, { transport: h.transport });
-  await assert.rejects(ejecutar('agregar_producto', { nombre: 'X', precio: 5 }, n, {}), { name: 'TenantNoEsDemo' });
+  await assert.rejects(ejecutar('agregar_producto', { nombre: 'X', precio: 5, stock_inicial: 1 }, n, {}), { name: 'TenantNoEsDemo' });
   assert.equal(h.llamadas.filter((l) => l.metodo !== 'GET').length, 0);
 });
 

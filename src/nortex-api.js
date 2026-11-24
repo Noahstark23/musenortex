@@ -205,6 +205,23 @@ export function puertoNortexApi(sesion, { transport = globalThis.fetch, ahora = 
       };
     },
 
+    /**
+     * Bitácora de auditoría del negocio (las últimas 50 entradas, como las da
+     * Nortex). `detalles` es el JSON que guardó Nortex, parseado si se puede.
+     */
+    async leerAuditoria() {
+      const lista = await pedir('GET', '/api/audit-logs');
+      return (Array.isArray(lista) ? lista : []).map((l) => {
+        let detalles = l.details ?? null;
+        try {
+          detalles = typeof l.details === 'string' ? JSON.parse(l.details) : l.details;
+        } catch {
+          detalles = l.details;
+        }
+        return { id: l.id, accion: l.action, detalles, fecha: l.createdAt ?? null, usuario: l.userId ?? null };
+      });
+    },
+
     async ventasDeHoy() {
       const r = await puerto.resumenDelDia();
       return { total: r.total, cantidad: r.cantidad };

@@ -8,12 +8,19 @@ export function nortexFalso({ nombre = 'Pulpería La Demo', id = 't-demo', venta
   const fiados = [];
   const ventas = [...ventasPrevias];
   const escrituras = [];
+  // Bitácora de auditoría como la de Nortex: una entrada por escritura.
+  const auditoria = [];
+  const auditar = (accion, detalles) => auditoria.unshift({ id: `a${auditoria.length + 1}`, accion, detalles, fecha: '2026-11-24T20:00:00.000Z', usuario: 'u-demo' });
   const mismo = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
   return {
     productos,
     fiados,
     ventas,
     escrituras,
+    auditoria,
+    async leerAuditoria() {
+      return auditoria.map((a) => ({ ...a }));
+    },
     async identidad() {
       return { nombre, id };
     },
@@ -21,6 +28,7 @@ export function nortexFalso({ nombre = 'Pulpería La Demo', id = 't-demo', venta
       escrituras.push('crearProducto');
       const p = { id: `p${productos.length + 1}`, nombre: n, precio, stock: stock_inicial ?? 0, costo: costo ?? null, unidad: unidad ?? 'unidad' };
       productos.push(p);
+      auditar('PRODUCT_CREATED', { productId: p.id, after: { name: n, stock: p.stock } });
       return { id: p.id };
     },
     async leerProducto(pid) {
@@ -41,6 +49,7 @@ export function nortexFalso({ nombre = 'Pulpería La Demo', id = 't-demo', venta
     async abrirCaja(efectivo) {
       escrituras.push('abrirCaja');
       turno = { id: 's2', abiertoDesde: '2026-11-24T13:00:00.000Z', efectivo };
+      auditar('SHIFT_OPENED', { before: null, after: { shiftId: 's2', initialCash: String(efectivo) } });
       return { id: turno.id };
     },
     async resumenDelDia() {
@@ -64,6 +73,7 @@ export function nortexFalso({ nombre = 'Pulpería La Demo', id = 't-demo', venta
       }
       const venta = { id: `v${ventas.length + 1}`, numeroFactura: `F-${String(ventas.length + 1).padStart(4, '0')}`, total };
       ventas.push(venta);
+      auditar('SALE_CREATED', { saleId: venta.id, total: total.toFixed(2) });
       return { ...venta };
     },
     async anotarFiado({ cliente, monto }) {
@@ -113,4 +123,65 @@ export function emberConGuion(pasos, { promptTokens = 400, completionTokens = 40
     return { ok: true, status: 200, headers: new Headers(), json: async () => payload, text: async () => JSON.stringify(payload) };
   };
   return { transport, calls };
+}
+
+/**
+ * Nortex HTTP falso CON login, para probar la línea de comandos con la sesión
+ * real del Demo (src/demo-sesion.js + src/nortex-api.js) sin red.
+ */
+export function nortexHttpConLogin({ negocio = 'Pulpería La Demo', tenantId = 't-demo', loginStatus = 200, cajaAbierta = true } = {}) {
+  const TOKEN = 'tok-cli-falso';
+  const llamadas = [];
+  const catalogo = [];
+  const ventas = [];
+  let turno = cajaAbierta ? { id: 's1', status: 'OPEN', startTime: '2026-09-22T18:53:37.553Z' } : null;
+  const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
+  const norm = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const transport = async (url, init = {}) => {
+    const u = new URL(url);
+    const metodo = init.method ?? 'GET';
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    llamadas.push({ metodo, ruta: u.pathname + u.search });
+    if (u.pathname === '/api/auth/login') {
+      if (loginStatus !== 200) return json(loginStatus, { error: 'Credenciales inválidas' });
+      return json(200, { token: TOKEN, tenant: { id: tenantId, businessName: negocio }, user: { role: 'ADMIN' } });
+    }
+    if (init.headers?.Authorization !== `Bearer ${TOKEN}`) return json(401, { error: 'sin token' });
+    const ruta = u.pathname;
+    if (ruta === '/api/tenant/info') return json(200, { id: tenantId, businessName: negocio });
+    if (ruta === '/api/products' && metodo === 'POST') {
+      const p = { id: `c${catalogo.length + 1}`, name: body.name, sku: body.sku, price: body.price, cost: body.cost ?? 0, stock: body.stock, unit: body.unit ?? 'unidad' };
+      catalogo.push(p);
+      return json(200, p);
+    }
+    if (ruta === '/api/products') {
+      const ids = u.searchParams.get('ids');
+      const search = u.searchParams.get('search');
+      if (ids) return json(200, catalogo.filter((p) => ids.split(',').includes(p.id)));
+      if (search) return json(200, catalogo.filter((p) => norm(p.name).includes(norm(search))));
+      return json(200, catalogo);
+    }
+    if (ruta === '/api/shifts/current') return turno ? json(200, turno) : json(404, { error: 'sin turno' });
+    if (ruta === '/api/shifts/open' && metodo === 'POST') {
+      turno = { id: 's2', status: 'OPEN', startTime: '2026-11-24T13:00:00.000Z' };
+      return json(200, turno);
+    }
+    if (ruta === '/api/sales' && metodo === 'POST') {
+      let total = 0;
+      for (const it of body.items) {
+        const p = catalogo.find((x) => x.id === it.id);
+        p.stock -= it.quantity;
+        total += p.price * it.quantity;
+      }
+      const v = { id: `v${ventas.length + 1}`, invoiceNumber: 100 + ventas.length, invoiceSeries: 'A', total: total.toFixed(2), status: 'COMPLETED' };
+      ventas.push(v);
+      return json(200, v);
+    }
+    if (ruta === '/api/reports/sales') {
+      const total = ventas.reduce((s, v) => s + Number(v.total), 0);
+      return json(200, { summary: { grossSales: total.toFixed(2), netSales: total.toFixed(2), transactionCount: ventas.length, averageTicket: ventas.length ? (total / ventas.length).toFixed(2) : null }, paymentMethods: [], products: [] });
+    }
+    return json(404, { error: 'no existe' });
+  };
+  return { transport, llamadas, catalogo, ventas };
 }

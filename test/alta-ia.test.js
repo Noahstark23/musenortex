@@ -91,9 +91,10 @@ test('alta por foto: lo que no trae precio de venta NO se agrega y se pregunta',
   const { asistente, nortex } = armar(t, [{ tool: 'proponer_productos', args: { productos: renglones } }]);
   let r = await asistente.recibirFoto(FOTO);
   assert.match(r.texto, /Encontré 1 producto para agregar:\n1\) Arroz precocido 1 lb/);
-  assert.match(r.texto, /A este no le encontré precio de venta, así que no lo agrego todavía\. Dígame a cuánto lo vende:\n- Cloro 1 litro: 6 unidades, sin precio de venta \(costo C\$25\.00\)/);
+  assert.match(r.texto, /A este le falta un dato, así que no lo agrego todavía\. Se lo pregunto después de su «sí»:\n- Cloro 1 litro: 6 unidades, sin precio de venta \(costo C\$25\.00\)/);
   r = await asistente.decir('sí');
   assert.deepEqual(nortex.productos.map((p) => p.nombre), ['Arroz precocido 1 lb']);
+  assert.match(r.texto, /¿A cuánto vende Cloro 1 litro\? \(le costó C\$25\.00\)/);
 });
 
 test('alta por foto: el modelo NO pone precio de venta a partir del costo (prepararPropuesta)', () => {
@@ -101,11 +102,12 @@ test('alta por foto: el modelo NO pone precio de venta a partir del costo (prepa
     { nombre: 'A', cantidad: 2, costo: 10 },
     { nombre: 'B', cantidad: 2, costo: 10, precio: 0 },
     { nombre: '  ', precio: 5 },
-    { nombre: 'C', precio: 5 },
+    { nombre: 'C', cantidad: 1, precio: 5 },
     { nombre: 'c', precio: 6 },
+    { nombre: 'D', precio: 7 },
   ]);
-  assert.deepEqual(p.listos, [{ nombre: 'C', stock_inicial: 0, precio: 5 }]);
-  assert.deepEqual(p.sinPrecio.map((x) => x.nombre), ['A', 'B']);
+  assert.deepEqual(p.listos, [{ nombre: 'C', stock_inicial: 1, precio: 5 }]);
+  assert.deepEqual(p.incompletos.map((x) => [x.nombre, x.faltan]), [['A', ['precio']], ['B', ['precio']], ['D', ['cantidad']]]);
   assert.deepEqual(p.descartados.map((d) => d.motivo), ['sin nombre', 'repetido en la factura']);
 });
 
@@ -191,6 +193,8 @@ test('guía: con la caja cerrada, primero enseña a abrirla', async () => {
   assert.match(r.texto, /Paso 1 de 3 — abrir la caja\. ¿Con cuánto efectivo empieza hoy\?/);
   assert.equal(await g.responder('qué tal'), null, 'lo que no es respuesta de la guía va al asistente');
   r = await g.responder('500');
+  assert.deepEqual(nortex.escrituras, [], 'abrir la caja espera el «sí»');
+  r = await g.responder('sí');
   assert.deepEqual(nortex.escrituras, ['abrirCaja']);
   assert.match(r.texto, /^Caja abierta con C\$500\.00\. Paso 1 listo\.\nPaso 2 de 3/);
 });

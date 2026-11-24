@@ -6,8 +6,15 @@
 //   salen de Nortex (relectura y reporte del día).
 // - La venta pasa por el ejecutor de registrar_venta: candado Demo, relectura
 //   del inventario y verificación del total.
+// - Abrir la caja también es una escritura: pide el «sí» del dueño y pasa por
+//   el candado Demo antes del POST.
+// - Una escritura en curso bloquea la guía ('abriendo' / 'registrando'): un
+//   segundo «sí» que llega mientras tanto no escribe otra vez. Si la venta se
+//   mandó y algo falló después (relectura, red), la guía queda en 'revisar' y
+//   NUNCA la vuelve a registrar sola: puede que ya esté en Nortex.
 
 import { ArgumentosInvalidos, cordobas, ejecutar, plural } from './ejecutores.js';
+import { TenantNoEsDemo, assertDemo } from './nortex-demo.js';
 
 const PALABRAS = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
 const SI = /^(s[ií]|dale|confirmo|ok|correcto|hacelo|hazlo|adelante)(?![\p{L}\p{N}])/iu;
@@ -43,6 +50,7 @@ export class GuiaPrimeraVenta {
     this.opciones = [];
     this.elegido = null;
     this.cantidad = null;
+    this.efectivo = null;
     this.venta = null;
   }
 
@@ -75,7 +83,10 @@ export class GuiaPrimeraVenta {
     if (this.paso === 'producto' || this.paso === 'cantidad' || this.paso === 'confirmar') {
       return { texto: `Sigamos con su primera venta.\n${await this._pedirProducto()}`, guia: this.paso };
     }
-    if (this.paso === 'caja') return { texto: 'Sigamos con su primera venta. ¿Con cuánto efectivo abre la caja?', guia: this.paso };
+    if (this.paso === 'caja' || this.paso === 'caja_confirmar') {
+      this.paso = 'caja';
+      return { texto: 'Sigamos con su primera venta. ¿Con cuánto efectivo abre la caja?', guia: this.paso };
+    }
     return null;
   }
 
@@ -86,6 +97,16 @@ export class GuiaPrimeraVenta {
   async responder(frase) {
     const f = String(frase ?? '').trim();
     if (this.paso === 'hecho' || this.paso === 'inicio') return null;
+    if (this.paso === 'abriendo' || this.paso === 'registrando') {
+      return { texto: 'Un momento: estoy guardando en Nortex. No lo repito.', guia: this.paso };
+    }
+    if (this.paso === 'revisar') {
+      if (!SI.test(f)) return null;
+      return {
+        texto: 'No repito la venta: puede que ya haya quedado registrada. Revise las ventas de hoy en Nortex antes de volver a cobrarla.',
+        guia: this.paso,
+      };
+    }
     if (SALIR.test(f) && this.paso !== 'pausa') {
       this.pasoPrevio = this.paso;
       this.paso = 'pausa';
@@ -98,10 +119,19 @@ export class GuiaPrimeraVenta {
     if (this.paso === 'caja') {
       const efectivo = leerNumero(f);
       if (efectivo === null || efectivo < 0) return null;
-      await this.nortex.abrirCaja(efectivo);
-      const turno = await this.nortex.turnoActual();
-      if (!turno) return { texto: 'Mandé a abrir la caja pero Nortex no la muestra abierta. No sigo hasta que esté abierta.', guia: this.paso };
-      return { texto: `Caja abierta con ${cordobas(efectivo)}. Paso 1 listo.\n${await this._pedirProducto()}`, guia: this.paso };
+      this.efectivo = efectivo;
+      this.paso = 'caja_confirmar';
+      return { texto: `Voy a abrir la caja con ${cordobas(efectivo)}. ¿Confirma? (sí/no)`, guia: this.paso };
+    }
+
+    if (this.paso === 'caja_confirmar') {
+      if (NO.test(f)) {
+        this.efectivo = null;
+        this.paso = 'caja';
+        return { texto: 'No abrí la caja. ¿Con cuánto efectivo empieza hoy?', guia: this.paso };
+      }
+      if (!SI.test(f)) return null;
+      return this._abrirCaja();
     }
 
     if (this.paso === 'producto') {
@@ -160,7 +190,32 @@ export class GuiaPrimeraVenta {
     ].join('\n');
   }
 
+  async _abrirCaja() {
+    // Síncrono antes del primer await: un segundo «sí» concurrente ve 'abriendo'.
+    this.paso = 'abriendo';
+    const efectivo = this.efectivo;
+    try {
+      await assertDemo(this.nortex, this.env);
+      // Si ya hay una caja abierta (otra pestaña, otro intento), no se abre otra.
+      if (!(await this.nortex.turnoActual())) await this.nortex.abrirCaja(efectivo);
+      const turno = await this.nortex.turnoActual();
+      if (!turno) {
+        this.paso = 'caja';
+        return { texto: 'Mandé a abrir la caja pero Nortex no la muestra abierta. No sigo hasta que esté abierta. ¿Con cuánto efectivo la abro?', guia: this.paso };
+      }
+    } catch (err) {
+      // Nada quedó a medias que se pueda duplicar: el próximo intento vuelve a
+      // mirar si la caja ya está abierta antes de abrir.
+      this.paso = err instanceof TenantNoEsDemo ? 'caja_confirmar' : 'caja';
+      throw err;
+    }
+    this.efectivo = null;
+    return { texto: `Caja abierta con ${cordobas(efectivo)}. Paso 1 listo.\n${await this._pedirProducto()}`, guia: this.paso };
+  }
+
   async _registrar() {
+    // Síncrono antes del primer await: un segundo «sí» concurrente ve 'registrando'.
+    this.paso = 'registrando';
     const p = this.elegido;
     let r;
     try {
@@ -171,11 +226,24 @@ export class GuiaPrimeraVenta {
         this.env,
       );
     } catch (err) {
+      // ArgumentosInvalidos y el candado saltan ANTES de mandar la venta.
       if (err instanceof ArgumentosInvalidos) {
         this.paso = 'producto';
         return { texto: `${err.message}\n${await this._pedirProducto()}`, guia: this.paso };
       }
-      throw err;
+      if (err instanceof TenantNoEsDemo) {
+        this.paso = 'confirmar';
+        throw err;
+      }
+      // Cualquier otra falla pudo ocurrir con la venta ya guardada: no se repite.
+      this.paso = 'revisar';
+      this.elegido = null;
+      this.cantidad = null;
+      return {
+        texto: `${err.message}\nNo vuelvo a registrar esta venta por mi cuenta, así no se cobra dos veces. Revise las ventas de hoy en Nortex.`,
+        guia: this.paso,
+        error: { nombre: err.name, codigo: err.code ?? null, mensaje: err.message },
+      };
     }
     this.venta = r.datos;
     this.paso = 'hecho';

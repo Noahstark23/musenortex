@@ -33,14 +33,14 @@ test('agregar_producto: si la relectura no coincide, lanza VerificacionFallida',
 test('agregar_producto: si el producto no aparece al releer, lanza VerificacionFallida', async () => {
   const nortex = nortexFalso();
   nortex.leerProducto = async () => null;
-  await assert.rejects(ejecutar('agregar_producto', { nombre: 'Jabón', precio: 25 }, nortex, ENV), VerificacionFallida);
+  await assert.rejects(ejecutar('agregar_producto', { nombre: 'Jabón', precio: 25, stock_inicial: 3 }, nortex, ENV), VerificacionFallida);
 });
 
 test('agregar_producto: si la relectura trae OTRO ID, lanza VerificacionFallida', async () => {
   const nortex = nortexFalso();
   const real = nortex.leerProducto;
   nortex.leerProducto = async (id) => ({ ...(await real(id)), id: 'otro' });
-  await assert.rejects(ejecutar('agregar_producto', { nombre: 'Jabón', precio: 25 }, nortex, ENV), VerificacionFallida);
+  await assert.rejects(ejecutar('agregar_producto', { nombre: 'Jabón', precio: 25, stock_inicial: 3 }, nortex, ENV), VerificacionFallida);
 });
 
 test('agregar_producto: no duplica un producto que ya existe con el mismo nombre', async () => {
@@ -79,7 +79,9 @@ test('registrar_venta: si el stock no baja al releer, lanza VerificacionFallida'
 
 test('agregar_producto: argumentos inválidos no tocan Nortex', async () => {
   const nortex = nortexFalso();
-  await assert.rejects(ejecutar('agregar_producto', { nombre: ' ', precio: 25 }, nortex, ENV), ArgumentosInvalidos);
+  await assert.rejects(ejecutar('agregar_producto', { nombre: ' ', precio: 25, stock_inicial: 3 }, nortex, ENV), ArgumentosInvalidos);
+  // Sin cantidad no se asume cero.
+  await assert.rejects(ejecutar('agregar_producto', { nombre: 'Jabón', precio: 25 }, nortex, ENV), ArgumentosInvalidos);
   await assert.rejects(ejecutar('agregar_producto', { nombre: 'Jabón', precio: 0 }, nortex, ENV), ArgumentosInvalidos);
   await assert.rejects(ejecutar('agregar_producto', { nombre: 'Jabón', precio: '25' }, nortex, ENV), ArgumentosInvalidos);
   assert.deepEqual(nortex.escrituras, []);
@@ -153,7 +155,7 @@ test('ventas_de_hoy: devuelve el total real, incluida la venta recién registrad
 test('candado Demo: un tenant que no es el Demo no recibe NINGUNA escritura', async () => {
   for (const nombre of ['Pulpería de un cliente real', 'Demo', null]) {
     const nortex = nortexFalso({ nombre });
-    await assert.rejects(ejecutar('agregar_producto', { nombre: 'Jabón', precio: 10 }, nortex, ENV), TenantNoEsDemo);
+    await assert.rejects(ejecutar('agregar_producto', { nombre: 'Jabón', precio: 10, stock_inicial: 3 }, nortex, ENV), TenantNoEsDemo);
     await assert.rejects(
       ejecutar('registrar_venta', { items: [{ producto: 'Jabón', cantidad: 1 }], forma_pago: 'efectivo' }, nortex, ENV),
       TenantNoEsDemo,
