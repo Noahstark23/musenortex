@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 import { Asistente } from '../src/asistente.js';
 import { correrAceptacion } from '../src/corrida.js';
+import { GuiaPrimeraVenta } from '../src/guia.js';
 import { nortexFalso } from './fakes.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -76,4 +77,43 @@ test('J1 corrida: con ID de venta pero sin SALE_CREATED en la bitácora tampoco 
 test('J1 corrida: con todo en orden sigue quedando COMPLETA', async () => {
   const ev = await corrida(nortexFalso());
   assert.equal(ev.resultado, 'COMPLETA', JSON.stringify(ev.fallidos ?? ev.error));
+});
+
+// ── J2: el precio cambia entre la propuesta y el «sí» ────────────────────
+
+async function guiaPropuesta(producto = { id: 'p1', nombre: 'Jabón', precio: 18, stock: 10 }) {
+  const nortex = nortexFalso({ productos: [producto] });
+  const g = new GuiaPrimeraVenta({ nortex, productos: [{ id: producto.id }], env: {} });
+  await g.iniciar();
+  await g.responder('1');
+  const propuesta = await g.responder('2');
+  assert.equal(g.paso, 'confirmar');
+  return { nortex, g, propuesta };
+}
+
+test('J2 guía: si el precio cambia antes del «sí», no cobra y vuelve a proponer con el precio nuevo', async () => {
+  const { nortex, g, propuesta } = await guiaPropuesta();
+  assert.match(propuesta.texto, /a C\$18\.00 cada una/);
+  nortex.productos[0].precio = 20;
+  const r = await g.responder('sí');
+  assert.equal(nortex.ventas.length, 0, 'cobró a C$20 aunque el dueño confirmó C$18');
+  assert.equal(nortex.productos[0].stock, 10);
+  assert.equal(g.paso, 'confirmar', 'tiene que volver a pedir un «sí»');
+  assert.match(r.texto, /C\$18\.00/);
+  assert.match(r.texto, /C\$20\.00/);
+  assert.match(r.texto, /¿Confirma\?/);
+  // Con el «sí» nuevo se cobra lo que se mostró la segunda vez.
+  const r2 = await g.responder('sí');
+  assert.equal(r2.guia, 'hecho', r2.texto);
+  assert.equal(nortex.ventas.length, 1);
+  assert.equal(nortex.ventas[0].total, 40);
+});
+
+test('J2 guía: si la unidad cambia antes del «sí», tampoco cobra sin otra confirmación', async () => {
+  const { nortex, g } = await guiaPropuesta({ id: 'p1', nombre: 'Frijol', precio: 26, stock: 10, unidad: 'libra' });
+  nortex.productos[0].unidad = 'arroba';
+  const r = await g.responder('sí');
+  assert.equal(nortex.ventas.length, 0);
+  assert.equal(g.paso, 'confirmar');
+  assert.match(r.texto, /arroba/);
 });
