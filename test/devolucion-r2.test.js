@@ -13,7 +13,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { Asistente } from '../src/asistente.js';
+import { ejecutarAlta } from '../src/alta-productos.js';
 import { correrAceptacion } from '../src/corrida.js';
+import { ejecutar } from '../src/ejecutores.js';
 import { GuiaPrimeraVenta } from '../src/guia.js';
 import { nortexFalso } from './fakes.js';
 
@@ -116,4 +118,49 @@ test('J2 guía: si la unidad cambia antes del «sí», tampoco cobra sin otra co
   assert.equal(nortex.ventas.length, 0);
   assert.equal(g.paso, 'confirmar');
   assert.match(r.texto, /arroba/);
+});
+
+// ── J3: la relectura del alta ignora costo y unidad ──────────────────────
+
+/** Nortex que guarda el producto pero lo devuelve con otros datos. */
+function nortexQueCambia(cambio) {
+  const nortex = nortexFalso();
+  const crear = nortex.crearProducto;
+  nortex.crearProducto = async (a) => {
+    const p = await crear(a);
+    Object.assign(nortex.productos.find((x) => x.id === p.id), cambio);
+    return p;
+  };
+  return nortex;
+}
+
+const ARROZ = { nombre: 'Arroz', precio: 18, stock_inicial: 20, costo: 15, unidad: 'libra' };
+
+test('J3 ejecutor: costo 0 y unidad «unidad» cuando se pidió costo C$15 en libras -> VerificacionFallida, no «Listo»', async () => {
+  const nortex = nortexQueCambia({ costo: 0, unidad: 'unidad' });
+  await assert.rejects(() => ejecutar('agregar_producto', ARROZ, nortex, {}), { name: 'VerificacionFallida' });
+});
+
+test('J3 ejecutor: solo el costo distinto también falla', async () => {
+  await assert.rejects(() => ejecutar('agregar_producto', ARROZ, nortexQueCambia({ costo: 0 }), {}), { name: 'VerificacionFallida' });
+});
+
+test('J3 ejecutor: costo que falta en la relectura (null) es un error, no se da por bueno', async () => {
+  await assert.rejects(() => ejecutar('agregar_producto', ARROZ, nortexQueCambia({ costo: null }), {}), { name: 'VerificacionFallida' });
+});
+
+test('J3 ejecutor: solo la unidad distinta también falla', async () => {
+  await assert.rejects(() => ejecutar('agregar_producto', ARROZ, nortexQueCambia({ unidad: 'unidad' }), {}), { name: 'VerificacionFallida' });
+});
+
+test('J3 ejecutor: con costo y unidad como se pidieron sigue diciendo «Listo»', async () => {
+  const r = await ejecutar('agregar_producto', ARROZ, nortexFalso(), {});
+  assert.match(r.mensaje, /^Listo\. Arroz quedó a C\$18\.00 con 20 libras/);
+});
+
+test('J3 alta por foto: un renglón que vuelve con otro costo no cuenta como creado', async () => {
+  const nortex = nortexQueCambia({ costo: 0 });
+  const r = await ejecutarAlta(nortex, [ARROZ], {});
+  assert.equal(r.creados.length, 0);
+  assert.equal(r.omitidos[0].codigo, 'VERIFICACION_FALLIDA');
 });
