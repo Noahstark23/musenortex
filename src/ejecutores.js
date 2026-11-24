@@ -82,10 +82,13 @@ function mismoNombre(a, b) {
   return n(a) === n(b);
 }
 
-/** Unidad tal como la entiende Nortex: sin unidad es «unidad». */
+/**
+ * Unidad tal como la informa Nortex, normalizada; `null` si no la informó.
+ * Una unidad que falta no se rellena con «unidad»: es un dato que falta.
+ */
 export function unidadNortex(u) {
   const t = String(u ?? '').trim().toLowerCase();
-  return t === '' ? 'unidad' : t;
+  return t === '' ? null : t;
 }
 
 // ── Validación (sin tocar Nortex): se corre al proponer y al ejecutar ──────
@@ -110,7 +113,8 @@ const VALIDAR = {
         // Términos que el dueño vio y confirmó (la guía los muestra): si
         // Nortex ya no los tiene, no se escribe.
         ...(i?.precio === undefined || i?.precio === null ? {} : { precio: numero(i.precio, 'precio', { positivo: true }) }),
-        ...(typeof i?.unidad === 'string' && i.unidad.trim() ? { unidad: i.unidad.trim() } : {}),
+        // `unidad: null` = se confirmó un producto que Nortex mostraba sin unidad.
+        ...(typeof i?.unidad === 'string' && i.unidad.trim() ? { unidad: i.unidad.trim() } : i?.unidad === null ? { unidad: null } : {}),
       })),
       forma_pago: a.forma_pago ?? 'efectivo',
     };
@@ -229,8 +233,17 @@ const EJECUTAR = {
       if (item.precio !== undefined && !iguales(producto.precio, item.precio)) {
         cambios.push(`el precio pasó de ${cordobas(item.precio)} a ${cordobas(producto.precio)}`);
       }
-      if (item.unidad !== undefined && unidadNortex(producto.unidad) !== unidadNortex(item.unidad)) {
-        cambios.push(`la unidad pasó de «${item.unidad}» a «${unidadNortex(producto.unidad)}»`);
+      if (item.unidad !== undefined) {
+        const confirmada = unidadNortex(item.unidad);
+        const leida = unidadNortex(producto.unidad);
+        if (confirmada !== null && leida === null) {
+          throw new ArgumentosInvalidos(
+            `Usted confirmó ${producto.nombre} por «${confirmada}», pero Nortex ya no informa la unidad. No puedo comprobar lo que confirmó. No registré la venta.`,
+          );
+        }
+        if (confirmada !== leida) {
+          cambios.push(`la unidad pasó de ${confirmada === null ? 'ninguna' : `«${confirmada}»`} a «${leida}»`);
+        }
       }
       if (cambios.length > 0) {
         throw new PropuestaVencida(`${producto.nombre} cambió en Nortex desde que se lo propuse: ${cambios.join(' y ')}. No registré la venta.`, producto);
