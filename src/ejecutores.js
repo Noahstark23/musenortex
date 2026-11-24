@@ -17,6 +17,20 @@ export class ArgumentosInvalidos extends Error {
   }
 }
 
+/**
+ * Lo que el dueño confirmó ya no es lo que Nortex tiene (precio o unidad
+ * cambiaron entre la propuesta y el «sí»). Salta ANTES de escribir: no se
+ * registró nada y hay que volver a proponer. `actual` es el producto releído.
+ */
+export class PropuestaVencida extends ArgumentosInvalidos {
+  constructor(mensaje, actual) {
+    super(mensaje);
+    this.name = 'PropuestaVencida';
+    this.code = 'PROPUESTA_VENCIDA';
+    this.actual = actual;
+  }
+}
+
 export class VerificacionFallida extends Error {
   constructor(mensaje) {
     super(mensaje);
@@ -60,6 +74,12 @@ function mismoNombre(a, b) {
   return n(a) === n(b);
 }
 
+/** Unidad tal como la entiende Nortex: sin unidad es «unidad». */
+export function unidadNortex(u) {
+  const t = String(u ?? '').trim().toLowerCase();
+  return t === '' ? 'unidad' : t;
+}
+
 // ── Validación (sin tocar Nortex): se corre al proponer y al ejecutar ──────
 
 const VALIDAR = {
@@ -79,6 +99,10 @@ const VALIDAR = {
         producto: texto(i?.producto, 'producto'),
         cantidad: numero(i?.cantidad, 'cantidad', { positivo: true }),
         ...(typeof i?.productoId === 'string' && i.productoId ? { productoId: i.productoId } : {}),
+        // Términos que el dueño vio y confirmó (la guía los muestra): si
+        // Nortex ya no los tiene, no se escribe.
+        ...(i?.precio === undefined || i?.precio === null ? {} : { precio: numero(i.precio, 'precio', { positivo: true }) }),
+        ...(typeof i?.unidad === 'string' && i.unidad.trim() ? { unidad: i.unidad.trim() } : {}),
       })),
       forma_pago: a.forma_pago ?? 'efectivo',
     };
@@ -182,6 +206,18 @@ const EJECUTAR = {
         throw new ArgumentosInvalidos(
           `Solo hay ${producto.stock} de ${producto.nombre}. No registré la venta.`,
         );
+      }
+      // Se cobra exactamente lo confirmado: si el precio o la unidad cambiaron
+      // desde la propuesta, se para acá, antes de cualquier escritura.
+      const cambios = [];
+      if (item.precio !== undefined && !iguales(producto.precio, item.precio)) {
+        cambios.push(`el precio pasó de ${cordobas(item.precio)} a ${cordobas(producto.precio)}`);
+      }
+      if (item.unidad !== undefined && unidadNortex(producto.unidad) !== unidadNortex(item.unidad)) {
+        cambios.push(`la unidad pasó de «${item.unidad}» a «${unidadNortex(producto.unidad)}»`);
+      }
+      if (cambios.length > 0) {
+        throw new PropuestaVencida(`${producto.nombre} cambió en Nortex desde que se lo propuse: ${cambios.join(' y ')}. No registré la venta.`, producto);
       }
       items.push({ productoId: producto.id, nombre: producto.nombre, cantidad: item.cantidad, precioUnitario: producto.precio, stockAntes: Number(producto.stock) });
     }

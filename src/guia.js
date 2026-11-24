@@ -13,7 +13,7 @@
 //   mandó y algo falló después (relectura, red), la guía queda en 'revisar' y
 //   NUNCA la vuelve a registrar sola: puede que ya esté en Nortex.
 
-import { ArgumentosInvalidos, cordobas, ejecutar, plural } from './ejecutores.js';
+import { ArgumentosInvalidos, PropuestaVencida, cordobas, ejecutar, plural, unidadNortex } from './ejecutores.js';
 import { TenantNoEsDemo, assertDemo } from './nortex-demo.js';
 
 const PALABRAS = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
@@ -50,6 +50,8 @@ export class GuiaPrimeraVenta {
     this.opciones = [];
     this.elegido = null;
     this.cantidad = null;
+    // Lo que se le mostró al dueño para su «sí» (lo arma _proponer).
+    this.propuesta = null;
     this.efectivo = null;
     this.venta = null;
   }
@@ -150,26 +152,35 @@ export class GuiaPrimeraVenta {
       if (n === null) return null;
       if (!(n > 0)) return { texto: 'La cantidad tiene que ser mayor que cero.', guia: this.paso };
       this.cantidad = n;
-      this.paso = 'confirmar';
-      const p = this.elegido;
-      return {
-        texto:
-          `Paso 3 de 3 — confirmar. Voy a registrar: ${n} ${unidadDe(p, n)} de ${p.nombre} a ${cordobas(p.precio)} cada una, pago en efectivo. ` +
-          'El total lo calcula Nortex al guardar. ¿Confirma? (sí/no)',
-        guia: this.paso,
-      };
+      return { texto: this._proponer(), guia: this.paso };
     }
 
     if (this.paso === 'confirmar') {
       if (NO.test(f)) {
         this.elegido = null;
         this.cantidad = null;
+        this.propuesta = null;
         return { texto: `Cancelado, no registré nada.\n${await this._pedirProducto()}`, guia: this.paso };
       }
       if (!SI.test(f)) return null;
       return this._registrar();
     }
     return null;
+  }
+
+  /**
+   * Arma la propuesta y fija lo que el dueño va a confirmar: producto, precio,
+   * unidad y cantidad. El «sí» autoriza ESO y nada más (ver _registrar).
+   */
+  _proponer() {
+    const p = this.elegido;
+    const n = this.cantidad;
+    this.propuesta = { productoId: p.id, nombre: p.nombre, precio: p.precio, unidad: unidadNortex(p.unidad), cantidad: n };
+    this.paso = 'confirmar';
+    return (
+      `Paso 3 de 3 — confirmar. Voy a registrar: ${n} ${unidadDe(p, n)} de ${p.nombre} a ${cordobas(p.precio)} cada una, pago en efectivo. ` +
+      'El total lo calcula Nortex al guardar. ¿Confirma? (sí/no)'
+    );
   }
 
   async _pedirProducto() {
@@ -217,15 +228,24 @@ export class GuiaPrimeraVenta {
     // Síncrono antes del primer await: un segundo «sí» concurrente ve 'registrando'.
     this.paso = 'registrando';
     const p = this.elegido;
+    // Se manda exactamente lo propuesto; el ejecutor lo compara con Nortex antes de escribir.
+    const c = this.propuesta;
     let r;
     try {
       r = await ejecutar(
         'registrar_venta',
-        { items: [{ producto: p.nombre, productoId: p.id, cantidad: this.cantidad }], forma_pago: 'efectivo' },
+        { items: [{ producto: c.nombre, productoId: c.productoId, cantidad: c.cantidad, precio: c.precio, unidad: c.unidad }], forma_pago: 'efectivo' },
         this.nortex,
         this.env,
       );
     } catch (err) {
+      // Cambió el precio o la unidad desde la propuesta: no se escribió nada.
+      // Se vuelve a proponer con lo que Nortex tiene ahora y se pide otro «sí».
+      if (err instanceof PropuestaVencida) {
+        this.elegido = err.actual;
+        return { texto: `${err.message}
+${this._proponer()}`, guia: this.paso };
+      }
       // ArgumentosInvalidos y el candado saltan ANTES de mandar la venta.
       if (err instanceof ArgumentosInvalidos) {
         this.paso = 'producto';
@@ -239,6 +259,7 @@ export class GuiaPrimeraVenta {
       this.paso = 'revisar';
       this.elegido = null;
       this.cantidad = null;
+      this.propuesta = null;
       return {
         texto: `${err.message}\nNo vuelvo a registrar esta venta por mi cuenta, así no se cobra dos veces. Revise las ventas de hoy en Nortex.`,
         guia: this.paso,
