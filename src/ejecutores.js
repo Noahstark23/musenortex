@@ -58,8 +58,13 @@ function numero(valor, campo, { positivo = false } = {}) {
   return valor;
 }
 
+/** Un número que Nortex no dio (null, vacío) no es cero: no es igual a nada. */
+function hayNumero(v) {
+  return v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+}
+
 function iguales(a, b) {
-  return Math.abs(Number(a) - Number(b)) < 0.005;
+  return hayNumero(a) && hayNumero(b) && Math.abs(Number(a) - Number(b)) < 0.005;
 }
 
 /** «libra» -> «libras» cuando la cantidad no es 1. Solo para el texto al dueño. */
@@ -178,7 +183,10 @@ const EJECUTAR = {
       (creado?.id !== undefined && leido.id !== creado.id) ||
       !mismoNombre(leido.nombre, a.nombre) ||
       !iguales(leido.precio, a.precio) ||
-      !iguales(leido.stock, a.stock_inicial)
+      !iguales(leido.stock, a.stock_inicial) ||
+      // Todo lo que el dueño confirmó se relee: costo y unidad también.
+      (a.costo !== undefined && !iguales(leido.costo, a.costo)) ||
+      (a.unidad !== undefined && unidadNortex(leido.unidad) !== unidadNortex(a.unidad))
     ) {
       throw new VerificacionFallida(
         `Mandé a crear ${a.nombre}, pero al releerlo del Demo no coincide (leído: ${JSON.stringify(leido)}).`,
