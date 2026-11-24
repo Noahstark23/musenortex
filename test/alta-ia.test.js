@@ -237,7 +237,7 @@ test('guía: el resumen del día es el de Nortex, no una cuenta del asistente', 
   const r = await g.responder('sí');
   assert.match(
     r.texto,
-    /Así va su día \(2026-11-24\): lleva C\$1,234\.50 vendidos en 7 ventas\. Cada cliente le compró en promedio C\$176\.36\. Cobró: Efectivo \(7\)\. Lo que más salió: Jabón \(3\)\./,
+    /Así va su día \(2026-11-24\): lleva C\$1,234\.50 vendidos en 7 ventas\. Cada cliente le compró en promedio C\$176\.36\. Cobró: Efectivo \(7\)\. Lo que más vendió: Jabón \(3\)\./,
   );
 });
 

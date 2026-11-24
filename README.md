@@ -2,7 +2,7 @@
 
 **El asistente personal de los negocios de Nortex.** Un asistente de voz en español que no solo responde: **ejecuta** el trabajo del negocio. Proyecto individual de Noel Pineda para el hackatón **Muse Ember** de Meta (Cerebral Valley), corriendo íntegramente sobre **Muse Ember vía Meta Model API**.
 
-> **Estado (2026-11-23): asistente armado y probado con transporte falso; la corrida real contra el Demo está BLOQUEADA.** Faltan la llave de la Meta Model API y una ruta de escritura real: el conector MCP de Nortex solo lee. **Todavía no se hizo ninguna llamada viva a Ember ni ninguna escritura en Nortex.**
+> **Estado (2026-11-24):** la ruta de escritura contra el tenant Demo (API de Nortex con la sesión del Demo) **corrió de verdad**: alta de 9 productos desde la factura sintética, 1 por texto dictado y una primera venta guiada, todo releído por ID. **La lectura con el modelo sigue BLOQUEADA**: no hay llave de la Meta Model API, así que en esa corrida la foto y la frase las «leyó» un guion fijo (`--modelo-guion`), no Muse Ember. **Todavía no se hizo ninguna llamada viva a Ember.**
 
 ## Qué es trabajo previo y qué es trabajo nuevo
 
@@ -38,7 +38,14 @@ Muse Ember cuesta **US$0,10 por millón de tokens de entrada** y **US$0,50 por m
 | `src/tools.js` | Esquemas de las herramientas del asistente (sin ejecutores). |
 | `src/asistente.js` | El asistente: frase del dueño → Ember con herramientas → confirmación → ejecutor. |
 | `src/ejecutores.js` | Ejecutores de `agregar_producto`, `registrar_venta`, `anotar_fiado` y `ventas_de_hoy`, con relectura. |
-| `src/nortex-demo.js` | Puerto de Nortex y candado de tenant Demo. Sin adaptador real todavía. |
+| `src/nortex-demo.js` | Contrato del puerto de Nortex y candado de tenant Demo (nombre + ID opcional). |
+| `src/demo-sesion.js` | Un login con la cuenta ACTIVA del Demo; la credencial vive fuera del repo (archivo 600). |
+| `src/nortex-api.js` | Adaptador HTTP real del puerto: productos, relectura por ID, caja, venta y reporte del día. |
+| `src/alta-productos.js` | Alta con IA: foto de factura → Ember → propuesta → «sí» → alta en lote con relectura. |
+| `src/guia.js` | «El asistente enseña»: primera venta guiada en 3 pasos y resumen del día, sin llamar al modelo. |
+| `scripts/corrida-alta-demo.mjs` | Corrida de aceptación contra el Demo (evidencia JSON fuera del repo). |
+| `scripts/factura-svg.mjs` | Dibuja la factura sintética de `fixtures/`. |
+| `fixtures/` | Factura de compra sintética (JSON + foto JPG). |
 | `src/gasto.js` | Registro de gasto en el repo: `registro-gasto.jsonl` + resumen `registro-gasto.md`. |
 | `scripts/asistente.mjs` | Línea de comandos del asistente (una frase por línea). |
 | `scripts/check-mcp-transport.mjs` | Comprobación de transporte del MCP (sin credenciales). |
@@ -126,15 +133,27 @@ node scripts/asistente.mjs "Agregá el producto Gaseosa Roja 500ml a C$25 con 24
 ```
 
 - **Una llamada al modelo por comando.** Ember elige la herramienta; confirmar, ejecutar y releer no llaman al modelo.
-- **Nada se escribe sin el «sí» del dueño**, y solo en el tenant Demo: antes de cada escritura el candado compara el nombre del negocio conectado con `NORTEX_DEMO_TENANT` (default `Demo MCP Nortex`) y falla cerrado.
+- **Nada se escribe sin el «sí» del dueño**, y solo en el tenant Demo: antes de cada escritura el candado compara el nombre del negocio conectado con `NORTEX_DEMO_TENANT` (default `Pulpería La Demo`) y, si está `NORTEX_DEMO_TENANT_ID`, también el ID; falla cerrado.
 - **Toda escritura se confirma releyendo** desde Nortex. Si lo releído no coincide, el asistente lanza `VerificacionFallida` en vez de decir «listo».
 - **Registro de gasto en el repo:** cada llamada queda en `registro-gasto.jsonl` (hora, modelo, prompt resumido, tokens, costo y acumulado) y `registro-gasto.md` se regenera con el resumen legible. Al llegar al corte de US$8 el asistente se detiene y lo dice.
 - **Un rechazo de la API no se rodea:** la línea de comandos imprime `BLOCKED` con el error exacto y sale con código 3.
 
-**Lo que falta para la corrida real:** el conector MCP público de Nortex solo expone lecturas, así que `src/nortex-demo.js` no trae adaptador de escritura y la línea de comandos usa un puerto que falla cerrado. El formato de llamadas a herramientas de Ember (`choices[0].message.tool_calls`) tampoco está verificado contra la API real.
+La línea de comandos `scripts/asistente.mjs` sigue con el puerto que falla cerrado; la ruta real contra el Demo se usa desde `scripts/corrida-alta-demo.mjs`. El formato de llamadas a herramientas de Ember (`choices[0].message.tool_calls`) y el de imágenes (`image_url` con data URI) no están verificados contra la API real.
 
-## Lo que este esqueleto todavía NO hace
+## Alta con IA y primera venta guiada
 
-- Ninguna llamada viva a Muse Ember (pendiente: créditos y Paso 0).
-- Ninguna escritura en Nortex: los ejecutores existen, pero no hay adaptador real contra el Demo.
-- Voz, resumen de la mañana y memoria por negocio: diseñados, sin implementar todavía.
+```sh
+NORTEX_DEMO_TENANT_ID=<id del Demo> node scripts/corrida-alta-demo.mjs --evidencia /tmp/algo/evidencia.json [--modelo-guion]
+```
+
+1. **Foto de la factura** → Ember lee los renglones con la herramienta forzada `proponer_productos` → el asistente muestra la lista (nombre, existencia, precio de venta, costo) → **«sí»** → cada producto se crea en el Demo, se relee por ID y se informa con su ID. Lo que ya existe con el mismo nombre no se duplica; lo que no trae precio de venta impreso no se agrega y se pregunta.
+2. **Texto dictado** («agregá 20 libras de azúcar morena a 20 córdobas») → `agregar_producto` → aviso si ya hay algo parecido → «sí» → alta con relectura.
+3. **La guía** arranca sola al terminar el alta: caja (la abre si está cerrada), producto por número, cantidad, «sí». La venta la registra Nortex (precio y total los pone Nortex), se relee el inventario y se muestra el resumen del día con los números del reporte de Nortex.
+
+Sin `META_MODEL_API_KEY` la corrida se niega (`BLOCKED`, código 3). Con `--modelo-guion` corre solo la parte de Nortex: las lecturas del modelo salen de un guion fijo y la evidencia lo marca `modelo: "GUION"`.
+
+## Lo que todavía NO hace
+
+- Ninguna llamada viva a Muse Ember (pendiente: llave y Paso 0). La lectura real de la foto y de la frase está sin probar.
+- Voz como audio: hoy entra texto (el dictado del teléfono); no hay transcripción propia.
+- Fiados contra el Demo, resumen de la mañana y memoria por negocio.

@@ -210,7 +210,13 @@ export function describirResumen(r) {
     partes.push(`Cobró: ${r.formasPago.map((f) => `${f.forma} (${f.ventas})`).join(', ')}.`);
   }
   if (r.masVendidos?.length) {
-    partes.push(`Lo que más salió: ${r.masVendidos.map((m) => (m.cantidad === null ? m.nombre : `${m.nombre} (${m.cantidad})`)).join(', ')}.`);
+    const item = (m) => {
+      const cant = m.cantidad === null || m.cantidad === undefined ? null : `${m.cantidad}${m.unidad ? ` ${plural(m.unidad, m.cantidad)}` : ''}`;
+      const plata = m.ventas === null || m.ventas === undefined ? null : cordobas(m.ventas);
+      const detalle = [cant, plata].filter(Boolean).join(', ');
+      return detalle ? `${m.nombre} (${detalle})` : m.nombre;
+    };
+    partes.push(`Lo que más vendió: ${r.masVendidos.map(item).join('; ')}.`);
   }
   return partes.join(' ');
 }

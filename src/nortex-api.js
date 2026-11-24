@@ -190,10 +190,18 @@ export function puertoNortexApi(sesion, { transport = globalThis.fetch, ahora = 
         cantidad: num(s.transactionCount),
         ticketPromedio: num(s.averageTicket),
         formasPago: (r?.paymentMethods ?? []).map((m) => ({ forma: m.label ?? m.method, ventas: num(m.transactionCount) })),
-        masVendidos: (r?.products ?? []).slice(0, 3).map((p) => ({
-          nombre: p.productName ?? p.name,
-          cantidad: num(p.quantityNet ?? p.quantity ?? p.quantitySold),
-        })),
+        // Nortex no entrega esta lista ordenada: se ORDENA por las ventas netas
+        // que informa el propio reporte (no se suma ni se calcula nada).
+        masVendidos: (r?.products ?? [])
+          .map((p, i) => ({ p, i, ventas: num(p.netSales ?? p.grossSales) ?? 0 }))
+          .sort((a, b) => b.ventas - a.ventas || a.i - b.i)
+          .slice(0, 3)
+          .map(({ p }) => ({
+            nombre: p.productName ?? p.name,
+            cantidad: num(p.quantityNet ?? p.quantity ?? p.quantitySold),
+            unidad: p.displayUnit ?? p.unit ?? null,
+            ventas: num(p.netSales ?? p.grossSales),
+          })),
       };
     },
 

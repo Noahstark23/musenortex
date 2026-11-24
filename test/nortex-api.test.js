@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { LoginDemoFallido, abrirSesionDemo, leerCredenciales, parsearCredenciales } from '../src/demo-sesion.js';
 import { ejecutar } from '../src/ejecutores.js';
+import { describirResumen } from '../src/guia.js';
 import { NortexHttpError, claveNombre, fechaNegocio, puertoNortexApi } from '../src/nortex-api.js';
 
 const TMP = join(dirname(fileURLToPath(import.meta.url)), '.tmp');
@@ -71,7 +72,13 @@ function nortexHttp({ negocio = 'Pulpería La Demo', productos = [] } = {}) {
       return json(200, {
         summary: { grossSales: '125.00', netSales: '108.70', transactionCount: 5, averageTicket: '25.00' },
         paymentMethods: [{ method: 'CASH', label: 'Efectivo', transactionCount: 5 }],
-        products: [{ productId: 'x', productName: 'Pan (bolsa)', quantityNet: '3' }],
+        // Como el Nortex real: la lista NO viene ordenada por ventas.
+        products: [
+          { productId: 'a', productName: 'C397-098364', quantityNet: '1', displayUnit: 'unidad', netSales: '25.00' },
+          { productId: 'b', productName: 'Pan (bolsa)', quantityNet: '1', displayUnit: 'unidad', netSales: '25.00' },
+          { productId: 'c', productName: 'Sal (bolsa)', quantityNet: '1', displayUnit: 'unidad', netSales: '8.00' },
+          { productId: 'x', productName: 'Frijol negro (libra)', quantityNet: '3', displayUnit: 'libra', netSales: '78.00' },
+        ],
       });
     }
     return json(404, { error: 'no existe' });
@@ -138,8 +145,13 @@ test('nortex-api: resumenDelDia pide el día de Managua y devuelve los números 
     cantidad: 5,
     ticketPromedio: 25,
     formasPago: [{ forma: 'Efectivo', ventas: 5 }],
-    masVendidos: [{ nombre: 'Pan (bolsa)', cantidad: 3 }],
+    masVendidos: [
+      { nombre: 'Frijol negro (libra)', cantidad: 3, unidad: 'libra', ventas: 78 },
+      { nombre: 'C397-098364', cantidad: 1, unidad: 'unidad', ventas: 25 },
+      { nombre: 'Pan (bolsa)', cantidad: 1, unidad: 'unidad', ventas: 25 },
+    ],
   });
+  assert.match(describirResumen(r), /Lo que más vendió: Frijol negro \(libra\) \(3 libras, C\$78\.00\); C397-098364 \(1 unidad, C\$25\.00\); Pan \(bolsa\) \(1 unidad, C\$25\.00\)\./);
   assert.equal(fechaNegocio(new Date('2026-11-24T05:59:00Z')), '2026-11-23');
 });
 
