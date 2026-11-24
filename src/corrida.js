@@ -62,11 +62,13 @@ export async function correrAceptacion({ asistente, nortex, foto, renglones, voz
     chequeos.altaVoz = chequearProductos([{ nombre: voz.nombre, precio: voz.precio, stock: voz.stock }], relVoz);
 
     // 3) Primera venta guiada.
-    let turnoAbierto = null;
+    // Cajas que se abrieron en esta corrida: si Nortex no da el ID, va null y
+    // la auditoría lo cuenta como faltante.
+    const turnosAbiertos = [];
     if (asistente.guia?.paso === 'caja') {
       await paso('3·. Guía: efectivo inicial', '500', () => asistente.decir('500'));
       await paso('3·. Guía: confirma abrir caja', 'sí', () => asistente.decir('sí'));
-      turnoAbierto = (await nortex.turnoActual())?.id ?? null;
+      turnosAbiertos.push((await nortex.turnoActual())?.id ?? null);
     }
     const n = (asistente.guia?.opciones ?? []).findIndex((p) => p.nombre === pedido.producto) + 1;
     if (n < 1) throw new Error(`La guía no ofrece «${pedido.producto}».`);
@@ -83,8 +85,9 @@ export async function correrAceptacion({ asistente, nortex, foto, renglones, voz
     const registros = await nortex.leerAuditoria();
     chequeos.auditoria = chequearAuditoria(registros, {
       productoIds: [...idsFoto, ...(idVoz ? [idVoz] : [])],
-      ventaId: rVenta.venta.id,
-      turnoId: turnoAbierto,
+      // Se hizo una venta: su SALE_CREATED se exige siempre, haya ID o no.
+      ventaIds: [rVenta.venta.id ?? null],
+      turnoIds: turnosAbiertos,
     });
     log(`\n--- Auditoría (GET /api/audit-logs): ${chequeos.auditoria.encontrados.length} encontrados, ${chequeos.auditoria.faltan.length} faltan ---`);
     for (const e of chequeos.auditoria.encontrados) log(`${e.accion} ${e.id} -> registro ${e.registro} (${e.fecha})`);

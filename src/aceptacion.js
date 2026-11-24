@@ -36,18 +36,26 @@ export function chequearVenta({ stockAntes, despues, cantidad, venta }) {
 
 /**
  * Busca en la bitácora de Nortex un PRODUCT_CREATED por cada producto, un
- * SALE_CREATED por la venta y, si se abrió caja, un SHIFT_OPENED.
+ * SALE_CREATED por cada venta y un SHIFT_OPENED por cada caja abierta.
+ *
+ * Cada escritura que se hizo se pasa en su lista AUNQUE Nortex no haya
+ * devuelto su ID (va como null): un ID que falta no se puede auditar, así que
+ * cuenta como faltante, nunca se salta.
  */
-export function chequearAuditoria(registros, { productoIds = [], ventaId = null, turnoId = null } = {}) {
+export function chequearAuditoria(registros, { productoIds = [], ventaIds = [], turnoIds = [] } = {}) {
   const de = (accion, campo, id) =>
     registros.find((r) => r.accion === accion && (r.detalles?.[campo] === id || r.detalles?.after?.[campo] === id)) ?? null;
+  const buscar = (accion, campo, ids) =>
+    ids.map((id) => ({ accion, id: id ?? null, r: id === null || id === undefined || id === '' ? null : de(accion, campo, id) }));
   const buscados = [
-    ...productoIds.map((id) => ({ accion: 'PRODUCT_CREATED', id, r: de('PRODUCT_CREATED', 'productId', id) })),
-    ...(ventaId ? [{ accion: 'SALE_CREATED', id: ventaId, r: de('SALE_CREATED', 'saleId', ventaId) }] : []),
-    ...(turnoId ? [{ accion: 'SHIFT_OPENED', id: turnoId, r: de('SHIFT_OPENED', 'shiftId', turnoId) }] : []),
+    ...buscar('PRODUCT_CREATED', 'productId', productoIds),
+    ...buscar('SALE_CREATED', 'saleId', ventaIds),
+    ...buscar('SHIFT_OPENED', 'shiftId', turnoIds),
   ];
   const encontrados = buscados.filter((b) => b.r).map((b) => ({ accion: b.accion, id: b.id, registro: b.r.id, fecha: b.r.fecha, usuario: b.r.usuario }));
-  const faltan = buscados.filter((b) => !b.r).map((b) => ({ accion: b.accion, id: b.id }));
+  const faltan = buscados
+    .filter((b) => !b.r)
+    .map((b) => ({ accion: b.accion, id: b.id, ...(b.id === null ? { motivo: 'Nortex no devolvió el ID: no se puede auditar' } : {}) }));
   return { ok: buscados.length > 0 && faltan.length === 0, encontrados, faltan };
 }
 
