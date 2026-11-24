@@ -8,7 +8,7 @@
 // `evidencia.resultado` queda en COMPLETA solo si todos los chequeos dan ok;
 // FALLIDA si alguno no coincide; INTERRUMPIDA si algo se cortó.
 
-import { chequearAuditoria, chequearProductos, chequearVenta, veredicto } from './aceptacion.js';
+import { chequearAuditoria, chequearProductos, chequearResumen, chequearVenta, veredicto } from './aceptacion.js';
 
 /**
  * @param {object} o
@@ -79,7 +79,7 @@ export async function correrAceptacion({ asistente, nortex, foto, renglones, voz
     if (rVenta.guia !== 'hecho') throw new Error(`La guía no cerró la venta (quedó en «${rVenta.guia}»).`);
     const [despues] = await releer('inventario después de la venta', rVenta.venta.items.map((i) => i.productoId));
     chequeos.venta = chequearVenta({ stockAntes, despues, cantidad: pedido.cantidad, venta: rVenta.venta });
-    chequeos.resumen = { ok: !!rVenta.resumen && rVenta.resumen.cantidad > 0, resumen: rVenta.resumen ?? null };
+    chequeos.resumen = chequearResumen(rVenta.resumen, rVenta.venta);
 
     // 4) Auditoría: Nortex tiene que haber asentado cada escritura.
     const registros = await nortex.leerAuditoria();

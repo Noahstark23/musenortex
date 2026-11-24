@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { Asistente } from '../src/asistente.js';
 import { ejecutarAlta } from '../src/alta-productos.js';
 import { correrAceptacion } from '../src/corrida.js';
-import { ejecutar } from '../src/ejecutores.js';
+import { cordobas, ejecutar } from '../src/ejecutores.js';
 import { GuiaPrimeraVenta, describirResumen } from '../src/guia.js';
 import { nortexFalso } from './fakes.js';
 
@@ -193,4 +193,15 @@ test('J4 describirResumen: cantidad o promedio que faltan se dicen, no se invent
   const texto = describirResumen({ fecha: '2026-11-24', total: 78, cantidad: null, ticketPromedio: null, formasPago: [], masVendidos: [] });
   assert.doesNotMatch(texto, /todavía no hay ventas/, 'una cantidad que falta no es «cero ventas»');
   assert.match(texto, /Nortex no informó/);
+});
+
+test('J4 raíz: cordobas() no convierte un monto que falta en C$0.00', () => {
+  for (const falta of [null, undefined, '', 'abc']) assert.throws(() => cordobas(falta), { name: 'VerificacionFallida' });
+  assert.equal(cordobas(0), 'C$0.00');
+});
+
+test('J4 raíz: «ventas de hoy» sin total dice que falta, no «C$0»', async () => {
+  const nortex = nortexFalso();
+  nortex.ventasDeHoy = async () => ({ total: null, cantidad: 1 });
+  await assert.rejects(() => ejecutar('ventas_de_hoy', {}, nortex, {}), { name: 'VerificacionFallida', message: /no informó el total/ });
 });

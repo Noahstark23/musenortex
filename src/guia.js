@@ -13,7 +13,7 @@
 //   mandó y algo falló después (relectura, red), la guía queda en 'revisar' y
 //   NUNCA la vuelve a registrar sola: puede que ya esté en Nortex.
 
-import { ArgumentosInvalidos, PropuestaVencida, cordobas, ejecutar, plural, unidadNortex } from './ejecutores.js';
+import { ArgumentosInvalidos, PropuestaVencida, cordobas, ejecutar, hayNumero, plural, unidadNortex } from './ejecutores.js';
 import { TenantNoEsDemo, assertDemo } from './nortex-demo.js';
 
 const PALABRAS = { uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
@@ -288,12 +288,18 @@ ${this._proponer()}`, guia: this.paso };
 
 /** Resumen del día en lenguaje simple. Todos los números son los del reporte de Nortex. */
 export function describirResumen(r) {
-  if (!r || !r.cantidad) return 'Hoy todavía no hay ventas registradas.';
-  const partes = [
-    `Así va su día (${r.fecha}): lleva ${cordobas(r.total)} vendidos en ${r.cantidad} ${r.cantidad === 1 ? 'venta' : 'ventas'}.`,
-  ];
-  if (r.ticketPromedio !== null && r.ticketPromedio !== undefined) {
+  // Un dato que Nortex no informó se dice que falta: nunca se pone un cero.
+  if (!r) return 'No pude leer el resumen del día en Nortex. Revíselo ahí.';
+  if (hayNumero(r.cantidad) && Number(r.cantidad) === 0) return 'Hoy todavía no hay ventas registradas.';
+  const total = hayNumero(r.total) ? `lleva ${cordobas(r.total)} vendidos` : 'Nortex no informó el total vendido';
+  const cuantas = hayNumero(r.cantidad)
+    ? `en ${r.cantidad} ${Number(r.cantidad) === 1 ? 'venta' : 'ventas'}`
+    : '(Nortex no informó cuántas ventas lleva)';
+  const partes = [`Así va su día (${r.fecha}): ${total} ${cuantas}.`];
+  if (hayNumero(r.ticketPromedio)) {
     partes.push(`Cada cliente le compró en promedio ${cordobas(r.ticketPromedio)}.`);
+  } else {
+    partes.push('Nortex no informó el promedio por cliente.');
   }
   if (r.formasPago?.length) {
     partes.push(`Cobró: ${r.formasPago.map((f) => `${f.forma} (${f.ventas})`).join(', ')}.`);
@@ -301,7 +307,7 @@ export function describirResumen(r) {
   if (r.masVendidos?.length) {
     const item = (m) => {
       const cant = m.cantidad === null || m.cantidad === undefined ? null : `${m.cantidad}${m.unidad ? ` ${plural(m.unidad, m.cantidad)}` : ''}`;
-      const plata = m.ventas === null || m.ventas === undefined ? null : cordobas(m.ventas);
+      const plata = hayNumero(m.ventas) ? cordobas(m.ventas) : null;
       const detalle = [cant, plata].filter(Boolean).join(', ');
       return detalle ? `${m.nombre} (${detalle})` : m.nombre;
     };

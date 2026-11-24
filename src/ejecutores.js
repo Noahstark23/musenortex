@@ -39,8 +39,16 @@ export class VerificacionFallida extends Error {
   }
 }
 
-/** C$1,234.50 */
+/** Un número que Nortex no dio (null, vacío) no es cero: no es igual a nada. */
+export function hayNumero(v) {
+  return v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+}
+
+/** C$1,234.50. Un monto que falta NO se escribe como C$0.00: es un error. */
 export function cordobas(monto) {
+  if (!hayNumero(monto)) {
+    throw new VerificacionFallida(`Falta un monto (llegó ${JSON.stringify(monto ?? null)}): no lo muestro como cero.`);
+  }
   return `C$${Number(monto).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
@@ -56,11 +64,6 @@ function numero(valor, campo, { positivo = false } = {}) {
     throw new ArgumentosInvalidos(`«${campo}» debe ser un número ${positivo ? 'mayor que cero' : 'válido'}.`);
   }
   return valor;
-}
-
-/** Un número que Nortex no dio (null, vacío) no es cero: no es igual a nada. */
-function hayNumero(v) {
-  return v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
 }
 
 function iguales(a, b) {
@@ -150,6 +153,11 @@ export function describirAccion(nombre, args) {
 const EJECUTAR = {
   async ventas_de_hoy(nortex) {
     const v = await nortex.ventasDeHoy();
+    if (!hayNumero(v?.total) || !hayNumero(v?.cantidad)) {
+      throw new VerificacionFallida(
+        `Nortex no informó ${hayNumero(v?.total) ? 'cuántas ventas lleva' : 'el total'} de hoy. No le doy un número inventado; revíselo en Nortex.`,
+      );
+    }
     const datos = { total: v.total, cantidad: v.cantidad };
     return {
       datos,

@@ -35,6 +35,23 @@ export function chequearVenta({ stockAntes, despues, cantidad, venta }) {
 }
 
 /**
+ * El resumen del día tiene que traer total y cantidad (un dato que falta no es
+ * cero) y tiene que incluir la venta recién hecha: al menos una venta y un
+ * total no menor que el de esa factura.
+ */
+export function chequearResumen(resumen, venta) {
+  const hay = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+  const faltan = ['total', 'cantidad'].filter((k) => !hay(resumen?.[k]));
+  const ok =
+    !!resumen &&
+    faltan.length === 0 &&
+    Number(resumen.cantidad) >= 1 &&
+    hay(venta?.total) &&
+    Number(resumen.total) + 0.005 >= Number(venta.total);
+  return { ok, faltan, resumen: resumen ?? null };
+}
+
+/**
  * Busca en la bitácora de Nortex un PRODUCT_CREATED por cada producto, un
  * SALE_CREATED por cada venta y un SHIFT_OPENED por cada caja abierta.
  *
