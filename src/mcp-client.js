@@ -105,6 +105,9 @@ export class McpClient {
   }
 
   async _post(message) {
+    // Falla cerrado, en el ÚNICO paso a la red (request, notify o lo que se
+    // agregue): una herramienta que no está declarada como lectura no sale.
+    if (message?.method === 'tools/call' && !LECTURAS.has(message.params?.name)) throw new AccionPorMcp(message.params?.name);
     const headers = this._headers(); // lanza antes de tocar la red si falta el token
     const res = await this.transport(this.url, {
       method: 'POST',
@@ -119,8 +122,6 @@ export class McpClient {
 
   /** Llamada JSON-RPC con respuesta. Devuelve `result` o lanza McpRpcError. */
   async request(method, params) {
-    // Falla cerrado: una herramienta que no está declarada como lectura no sale.
-    if (method === 'tools/call' && !LECTURAS.has(params?.name)) throw new AccionPorMcp(params?.name);
     const id = this._nextId++;
     const res = await this._post(buildRpcRequest(method, params, id));
     const contentType = res.headers?.get?.('content-type') ?? '';
