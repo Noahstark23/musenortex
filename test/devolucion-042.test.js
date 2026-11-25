@@ -30,7 +30,37 @@ test('Y4: la relectura previa a vender no trae la existencia -> no escribe y dic
   assert.notEqual(g.paso, 'revisar', 'no se escribió nada: no hay venta que revisar');
 });
 
-for (const ausente of [null, '', 'diez']) {
+// Juez ronda 1 (Z1): Number(true) es 1 y Number([10]) es 10 — tampoco son una
+// existencia. Por el adaptador HTTP real, como lo reprodujo el juez.
+for (const raro of [true, [10], '0x0A']) {
+  test(`Y4 por HTTP: Nortex devuelve existencia ${JSON.stringify(raro)} en la relectura previa -> no escribe y dice el motivo`, async () => {
+    const h = nortexHttpConLogin();
+    h.catalogo.push({ id: 'p1', name: 'Frijol', price: 18, cost: 15, stock: 10, unit: 'libra' });
+    let pisar = false;
+    const transport = async (url, init) => {
+      const r = await h.transport(url, init);
+      if (pisar && new URL(url).pathname === '/api/products' && (init.method ?? 'GET') === 'GET') {
+        const body = structuredClone(await r.json());
+        for (const p of body) p.stock = raro;
+        return { ...r, json: async () => body };
+      }
+      return r;
+    };
+    const nortex = puertoNortexApi({ base: 'https://nortex.test', token: 'tok-cli-falso' }, { transport });
+    const g = new GuiaPrimeraVenta({ nortex, productos: [{ id: 'p1' }], env: {} });
+    await g.iniciar();
+    await g.responder('1');
+    await g.responder('1');
+    pisar = true;
+    const r = await g.responder('sí');
+    assert.equal(h.ventas.length, 0, 'Se registró una venta con existencia no numérica');
+    assert.equal(h.catalogo[0].stock, 10);
+    assert.match(r.texto, /no inform[oó] la existencia/i);
+    assert.match(r.texto, /No registré la venta/);
+  });
+}
+
+for (const ausente of [null, '', 'diez', true, [10]]) {
   test(`Y4 variante: existencia ${JSON.stringify(ausente)} en la relectura previa -> no escribe`, async () => {
     const n = nortexFalso({ productos: [{ id: 'p1', nombre: 'Jabón', precio: 18, stock: 10, unidad: 'unidad' }] });
     const g = new GuiaPrimeraVenta({ nortex: n, productos: [{ id: 'p1' }], env: {} });
