@@ -13,9 +13,16 @@ import {
   reservaUnits,
   resolveBudgetCapUsd,
   resolveTracePath,
+  tomarCandado,
 } from './budget.js';
+import { resolve } from 'node:path';
 
-export { BudgetExceeded, TraceCorrupt } from './budget.js';
+export { BudgetExceeded, TraceCorrupt, TrazaOcupada } from './budget.js';
+
+// Una cola por traza (ruta absoluta) para TODO el proceso: dos clientes sobre
+// la misma traza miden y gastan de a uno, y el segundo ve el cobro del primero.
+// Entre procesos ordena el candado de la traza (budget.js, tomarCandado).
+const COLAS = new Map();
 
 export const DEFAULT_BASE_URL = 'https://api.meta.ai/v1';
 export const DEFAULT_MODEL = 'muse-ember';
@@ -114,7 +121,6 @@ export class EmberClient {
     this.tracePath = resolveTracePath(opts.tracePath, this.env);
     this.budgetCapUsd = resolveBudgetCapUsd(opts.budgetCapUsd, this.env);
     this.now = opts.now ?? (() => new Date());
-    this._queue = Promise.resolve();
     // Error de la llamada que se hizo y no quedó anotada (bloquea las siguientes).
     this._sinAnotar = null;
   }
@@ -130,8 +136,9 @@ export class EmberClient {
   }
 
   /**
-   * Chat completion medida. Las llamadas de una misma instancia se ejecutan
-   * en serie, para que la verificación del tope vea siempre el cobro anterior.
+   * Chat completion medida. Las llamadas sobre una misma traza (de esta o de
+   * otra instancia) se ejecutan en serie, para que la verificación del tope
+   * vea siempre el cobro anterior.
    *
    * @param {object} req
    * @param {Array}  req.messages
@@ -141,8 +148,13 @@ export class EmberClient {
    * @returns {Promise<{response: object, usage: object}>} respuesta cruda + línea de traza escrita.
    */
   chat(req) {
-    const run = this._queue.then(() => this._chat(req));
-    this._queue = run.catch(() => {});
+    const clave = resolve(this.tracePath);
+    const run = (COLAS.get(clave) ?? Promise.resolve()).then(() => this._chat(req));
+    const cola = run.catch(() => {});
+    COLAS.set(clave, cola);
+    cola.then(() => {
+      if (COLAS.get(clave) === cola) COLAS.delete(clave);
+    });
     return run;
   }
 
@@ -165,63 +177,89 @@ export class EmberClient {
       throw new TrazaNoEscribible(this.tracePath, err);
     }
 
-    // 3) Corte duro: el acumulado sale de la traza en disco. Primero lo ya
-    //    gastado; después se le suma lo PEOR que puede costar esta llamada
-    //    (que por eso necesita max_tokens) y, si no entra, no se llama.
-    assertWithinBudget(this.tracePath, this.budgetCapUsd);
-    const usedModel = model ?? this.model;
-    const body = { model: usedModel, messages, ...extra };
-    if (tools?.length) body.tools = tools;
-    if (!Number.isInteger(body.max_tokens) || body.max_tokens <= 0) throw new MaxTokensRequerido(body.max_tokens);
-    assertWithinBudget(this.tracePath, this.budgetCapUsd, reservaUnits(body, body.max_tokens));
-
-    // 4) Llamada.
-    const res = await this.transport(`${this.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify(body),
-    });
-
-    if (!res.ok) {
-      let snippet = '';
-      try {
-        snippet = redact((await res.text()).slice(0, 300), apiKey);
-      } catch {
-        // sin cuerpo legible
-      }
-      throw new EmberHttpError(res.status, snippet);
-    }
-
-    const response = await res.json();
-
-    // 5) Traza: una línea por llamada exitosa.
-    const reported = response?.usage;
-    const hasUsage = Number.isInteger(reported?.prompt_tokens) && Number.isInteger(reported?.completion_tokens);
-    const tokensIn = hasUsage ? reported.prompt_tokens : estimateTokens(JSON.stringify(body));
-    const tokensOut = hasUsage
-      ? reported.completion_tokens
-      : estimateTokens(JSON.stringify(response?.choices ?? response ?? ''));
-
-    let usage;
+    // 3) Candado de la traza: desde acá hasta anotar, nadie más (otra
+    //    instancia, otro proceso) mide ni gasta contra esta traza. Se suelta
+    //    al terminar, SALVO que una llamada hecha haya quedado sin anotar:
+    //    entonces queda tomado y frena a todos hasta que se anote ese gasto.
+    let soltar;
     try {
-      usage = appendUsage(this.tracePath, {
-        promptSummary: summarizePrompt(messages, apiKey),
-        model: response?.model ?? usedModel,
-        tokensIn,
-        tokensOut,
-        now: this.now(),
-        // Si la API no informó `usage`, se cobra una estimación y se marca.
-        extra: hasUsage ? {} : { usage_estimated: true },
-      });
+      soltar = tomarCandado(this.tracePath);
     } catch (err) {
-      this._sinAnotar = err;
-      throw new TrazaNoEscribible(this.tracePath, err, { llamadaHecha: true });
+      if (err.code === 'TRAZA_OCUPADA') throw err;
+      throw new TrazaNoEscribible(this.tracePath, err);
     }
+    let sinAnotar = false;
+    const hechaSinAnotar = (err) => {
+      this._sinAnotar = err;
+      sinAnotar = true;
+      return new TrazaNoEscribible(this.tracePath, err, { llamadaHecha: true });
+    };
+    try {
+      // 4) Corte duro: el acumulado sale de la traza en disco. Primero lo ya
+      //    gastado; después se le suma lo PEOR que puede costar esta llamada
+      //    (que por eso necesita max_tokens) y, si no entra, no se llama.
+      assertWithinBudget(this.tracePath, this.budgetCapUsd);
+      const usedModel = model ?? this.model;
+      const body = { model: usedModel, messages, ...extra };
+      if (tools?.length) body.tools = tools;
+      if (!Number.isInteger(body.max_tokens) || body.max_tokens <= 0) throw new MaxTokensRequerido(body.max_tokens);
+      assertWithinBudget(this.tracePath, this.budgetCapUsd, reservaUnits(body, body.max_tokens));
 
-    return { response, usage };
+      // 5) Llamada.
+      const res = await this.transport(`${this.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        let snippet = '';
+        try {
+          snippet = redact((await res.text()).slice(0, 300), apiKey);
+        } catch {
+          // sin cuerpo legible
+        }
+        throw new EmberHttpError(res.status, snippet);
+      }
+
+      // Un 200 que no se puede leer es una llamada hecha cuyo uso no se conoce.
+      let response;
+      try {
+        response = await res.json();
+      } catch (err) {
+        throw hechaSinAnotar(err);
+      }
+
+      // 6) Traza: una línea por llamada exitosa.
+      const reported = response?.usage;
+      const hasUsage = Number.isInteger(reported?.prompt_tokens) && Number.isInteger(reported?.completion_tokens);
+      const tokensIn = hasUsage ? reported.prompt_tokens : estimateTokens(JSON.stringify(body));
+      const tokensOut = hasUsage
+        ? reported.completion_tokens
+        : estimateTokens(JSON.stringify(response?.choices ?? response ?? ''));
+
+      let usage;
+      try {
+        usage = appendUsage(this.tracePath, {
+          promptSummary: summarizePrompt(messages, apiKey),
+          model: response?.model ?? usedModel,
+          tokensIn,
+          tokensOut,
+          now: this.now(),
+          // Si la API no informó `usage`, se cobra una estimación y se marca.
+          extra: hasUsage ? {} : { usage_estimated: true },
+        });
+      } catch (err) {
+        throw hechaSinAnotar(err);
+      }
+
+      return { response, usage };
+    } finally {
+      if (!sinAnotar) soltar();
+    }
   }
 }
 

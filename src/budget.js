@@ -7,7 +7,7 @@
 // 1e-7 USD (una décima de micro-dólar), que es justo lo que cuesta un token de
 // entrada. Un token de salida cuesta 5 unidades.
 
-import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 /** Tarifas oficiales de la guía del evento (USD por millón de tokens). */
@@ -45,6 +45,39 @@ export class TraceCorrupt extends Error {
     this.tracePath = tracePath;
     this.lineNumber = lineNumber;
   }
+}
+
+/**
+ * El candado de la traza está tomado: otra llamada sobre esta misma traza
+ * está en curso (otro proceso), o una anterior se hizo y no quedó anotada.
+ */
+export class TrazaOcupada extends Error {
+  constructor(rutaCandado) {
+    super(
+      `La traza de gasto está ocupada (${rutaCandado}): otra llamada a Ember sobre esta traza está en curso, ` +
+        'o una anterior se hizo y NO quedó anotada. La llamada NO se hizo. Si no hay otra en curso, anote ese gasto en la traza y borre el candado.',
+    );
+    this.name = 'TrazaOcupada';
+    this.code = 'TRAZA_OCUPADA';
+    this.rutaCandado = rutaCandado;
+  }
+}
+
+/**
+ * Toma el candado de la traza (`<traza>.lock`, creado en exclusiva: vale entre
+ * procesos). Mientras esté tomado nadie más mide ni gasta contra esta traza.
+ * Devuelve la función que lo suelta; quien lo toma lo suelta SOLO cuando lo
+ * gastado quedó anotado o se sabe que no hubo gasto.
+ */
+export function tomarCandado(tracePath) {
+  const ruta = `${tracePath}.lock`;
+  try {
+    writeFileSync(ruta, `${process.pid} ${new Date().toISOString()}\n`, { flag: 'wx' });
+  } catch (err) {
+    if (err.code === 'EEXIST') throw new TrazaOcupada(ruta);
+    throw err;
+  }
+  return () => rmSync(ruta, { force: true });
 }
 
 function assertTokenCount(name, value) {
