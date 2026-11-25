@@ -66,7 +66,7 @@ Configuración, toda por variables de entorno:
 | `META_MODEL_API_BASE` | `https://api.meta.ai/v1` | Base URL de la API. |
 | `EMBER_MODEL` | `muse-ember` | ID del modelo. |
 | `EMBER_TRACE_PATH` | `./trace/usage.jsonl` | Archivo de traza de uso. |
-| `EMBER_BUDGET_CAP_USD` | `8.00` | Tope duro de gasto acumulado. |
+| `EMBER_BUDGET_CAP_USD` | `8.00` | Tope duro de gasto acumulado. Se puede bajar; un valor mayor a 8.00 se rechaza. |
 
 > **Nota sobre el modelo:** `muse-ember` es un valor provisional. El ID exacto del modelo (y la base URL) se **confirman en el Paso 0** contra la cuenta de Noel antes de la primera llamada viva.
 
@@ -75,7 +75,7 @@ Garantías:
 - **Sin llave no hay llamada.** Si falta `META_MODEL_API_KEY`, el cliente lanza `MissingApiKey` sin tocar la red. La llave nunca se escribe en archivos ni en la traza.
 - **Traza de uso.** Cada llamada exitosa agrega **una** línea JSON con `ts`, `prompt_summary` (máx. 120 caracteres), `model`, `tokens_in`, `tokens_out`, `cost_usd` y `total_usd` (acumulado tras esa llamada).
 - **Costo.** `cost_usd = tokens_in/1e6 × 0,10 + tokens_out/1e6 × 0,50`.
-- **Corte duro a US$8,00.** El evento da US$10 de créditos y pasarse descalifica. El acumulado se deriva de la traza en disco (suma de `cost_usd`), así que el tope sobrevive reinicios. Antes de cada llamada, si el acumulado es ≥ tope, el cliente se niega con `BudgetExceeded`: no llama y no agrega línea de cobro.
+- **Corte duro a US$8,00.** El evento da US$10 de créditos y pasarse descalifica. El acumulado se deriva de la traza en disco (suma de `cost_usd`), así que el tope sobrevive reinicios. Antes de cada llamada se suma al acumulado lo **peor** que puede costar esa llamada (entrada acotada por los bytes del cuerpo, salida por `max_tokens`, que es obligatorio); si eso pasaría el tope, el cliente se niega con `BudgetExceeded`: no llama y no agrega línea de cobro. Supuesto no verificado contra Ember: la API respeta `max_tokens` y no cobra más tokens de entrada que bytes tiene el cuerpo.
 - **Falla cerrado.** Si la traza está corrupta, el cliente bloquea (`TraceCorrupt`) en vez de subcontar. Si la API no informa `usage`, se cobra una estimación conservadora marcada con `usage_estimated: true`.
 - **Transporte inyectable.** El parámetro `transport` (default: `fetch` real) permite que los tests usen uno falso.
 

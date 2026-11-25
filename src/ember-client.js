@@ -9,6 +9,7 @@ import {
   appendUsage,
   assertWithinBudget,
   readTotalUsd,
+  reservaUnits,
   resolveBudgetCapUsd,
   resolveTracePath,
 } from './budget.js';
@@ -25,6 +26,15 @@ export class MissingApiKey extends Error {
     super(`Falta la variable de entorno ${API_KEY_ENV}. La llamada a Ember NO se intentó.`);
     this.name = 'MissingApiKey';
     this.code = 'MISSING_API_KEY';
+  }
+}
+
+/** Sin max_tokens la salida no tiene techo y el tope no se puede garantizar. */
+export class MaxTokensRequerido extends Error {
+  constructor(valor) {
+    super(`La llamada a Ember necesita max_tokens (entero > 0; llegó ${JSON.stringify(valor ?? null)}): sin techo de salida no se garantiza el tope. La llamada NO se hizo.`);
+    this.name = 'MaxTokensRequerido';
+    this.code = 'MAX_TOKENS_REQUERIDO';
   }
 }
 
@@ -105,7 +115,8 @@ export class EmberClient {
    * @param {object} req
    * @param {Array}  req.messages
    * @param {Array}  [req.tools]
-   * @param {object} [req.extra]  Otros campos del cuerpo (temperature, max_tokens, tool_choice…).
+   * @param {number} req.max_tokens  Obligatorio: techo de salida; entra en la reserva del tope.
+   * @param {object} [req.extra]  Otros campos del cuerpo (temperature, tool_choice…).
    * @returns {Promise<{response: object, usage: object}>} respuesta cruda + línea de traza escrita.
    */
   chat(req) {
@@ -123,13 +134,15 @@ export class EmberClient {
     const apiKey = this.env[API_KEY_ENV];
     if (!apiKey) throw new MissingApiKey();
 
-    // 2) Corte duro: el acumulado sale de la traza en disco.
-    assertWithinBudget(this.tracePath, this.budgetCapUsd);
-
-    // 3) Llamada.
+    // 2) Corte duro: el acumulado sale de la traza en disco y se le suma lo
+    //    PEOR que puede costar esta llamada; si no entra, no se llama.
     const usedModel = model ?? this.model;
     const body = { model: usedModel, messages, ...extra };
     if (tools?.length) body.tools = tools;
+    if (!Number.isInteger(body.max_tokens) || body.max_tokens <= 0) throw new MaxTokensRequerido(body.max_tokens);
+    assertWithinBudget(this.tracePath, this.budgetCapUsd, reservaUnits(body, body.max_tokens));
+
+    // 3) Llamada.
 
     const res = await this.transport(`${this.baseUrl}/chat/completions`, {
       method: 'POST',

@@ -101,11 +101,13 @@ test('asistente: argumentos inválidos o herramienta fuera de la lista no escrib
 });
 
 test('asistente: al llegar al corte se detiene, lo dice y no llama al modelo', async (t) => {
-  // Cada llamada cuesta US$0,0006; con tope US$0,001 pasan 2 y la 3.ª se corta.
+  // Cada llamada cuesta US$0,0006; con tope US$0,0012 pasan 2 y la 3.ª se corta.
+  // (J-60: antes el tope era US$0,001 y la 2.ª llamada lo pasaba hasta 0,0012;
+  // con la reserva de lo peor que puede costar, el máximo ya no se cruza.)
   const { asistente, calls, tracePath } = armar(
     t,
     [{ tool: 'ventas_de_hoy' }, { tool: 'ventas_de_hoy' }, { tool: 'ventas_de_hoy' }],
-    { cap: 0.001, uso: { promptTokens: 1000, completionTokens: 1000 } },
+    { cap: 0.0012, uso: { promptTokens: 1000, completionTokens: 1000 } },
   );
   await asistente.decir('¿Cuánto vendí hoy?');
   await asistente.decir('¿Cuánto vendí hoy?');

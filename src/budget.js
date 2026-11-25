@@ -74,8 +74,21 @@ export function computeCostUsd(tokensIn, tokensOut) {
 }
 
 /**
+ * Lo más que puede costar una llamada, en unidades: la entrada acotada por los
+ * bytes UTF-8 del cuerpo (supuesto: un token de entrada nunca ocupa menos de
+ * un byte del cuerpo JSON) y la salida por `max_tokens`.
+ */
+export function reservaUnits(cuerpo, maxTokens) {
+  return costUnits(Buffer.byteLength(JSON.stringify(cuerpo), 'utf8'), maxTokens);
+}
+
+/** Techo que ninguna configuración puede subir: pasarse de US$10 descalifica. */
+export const MAX_BUDGET_CAP_USD = 8.0;
+
+/**
  * Tope en USD: argumento explícito > env EMBER_BUDGET_CAP_USD > 8.00.
- * Un valor inválido lanza error (nunca se cae en «sin tope»).
+ * Se puede BAJAR, nunca subir por encima de US$8. Un valor inválido o mayor
+ * lanza error (nunca se cae en «sin tope» ni en un tope más alto).
  */
 export function resolveBudgetCapUsd(explicit, env = process.env) {
   const raw = explicit ?? env.EMBER_BUDGET_CAP_USD;
@@ -83,6 +96,9 @@ export function resolveBudgetCapUsd(explicit, env = process.env) {
   const cap = Number(raw);
   if (!Number.isFinite(cap) || cap < 0) {
     throw new TypeError(`EMBER_BUDGET_CAP_USD inválido: ${raw}`);
+  }
+  if (cap > MAX_BUDGET_CAP_USD) {
+    throw new TypeError(`EMBER_BUDGET_CAP_USD=${raw} supera el máximo de US$${MAX_BUDGET_CAP_USD.toFixed(2)}: no se puede subir.`);
   }
   return cap;
 }
@@ -123,12 +139,13 @@ export function readTotalUsd(tracePath) {
 }
 
 /**
- * Lanza BudgetExceeded si el acumulado en disco ya alcanzó el tope.
- * Devuelve el acumulado (USD) si todavía hay margen.
+ * Lanza BudgetExceeded si el acumulado en disco ya alcanzó el tope, o si
+ * sumándole lo PEOR que puede costar la próxima llamada (`reserva`, en
+ * unidades) lo pasaría. Devuelve el acumulado (USD) si todavía hay margen.
  */
-export function assertWithinBudget(tracePath, capUsd) {
+export function assertWithinBudget(tracePath, capUsd, reserva = 0) {
   const totalUnits = readTotalUnits(tracePath);
-  if (totalUnits >= usdToUnits(capUsd)) {
+  if (totalUnits >= usdToUnits(capUsd) || totalUnits + reserva > usdToUnits(capUsd)) {
     throw new BudgetExceeded(unitsToUsd(totalUnits), capUsd);
   }
   return unitsToUsd(totalUnits);
