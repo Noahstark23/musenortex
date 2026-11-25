@@ -167,6 +167,17 @@ export function nortexHttpConLogin({ negocio = 'Pulpería La Demo', tenantId = '
       return json(200, turno);
     }
     if (ruta === '/api/sales' && metodo === 'POST') {
+      // Como Nortex (saleItemMeasurementService.ts, directQuantity, dentro de la
+      // transacción de la venta): si la línea trae `presentation`, su unidad
+      // tiene que dar la misma cantidad en la unidad del producto; si no, HTTP
+      // 400 y no se escribe nada. Este falso solo modela unidades idénticas
+      // (sin tabla de conversión): cualquier otra unidad se rechaza.
+      for (const it of body.items) {
+        const p = catalogo.find((x) => x.id === it.id);
+        if (it.presentation && (norm(it.presentation.unit).trim() !== norm(p.unit).trim() || Number(it.presentation.quantity) !== Number(it.quantity))) {
+          return json(400, { error: `La presentacion de ${p.name} no coincide con la cantidad base enviada`, code: 'INVALID_INPUT' });
+        }
+      }
       let total = 0;
       for (const it of body.items) {
         const p = catalogo.find((x) => x.id === it.id);

@@ -44,3 +44,51 @@ for (const ausente of [null, '', 'diez']) {
     assert.match(r.texto, /No registré la venta/);
   });
 }
+
+// ── Bloqueante A — se guarda exactamente lo confirmado, o no se escribe ────
+
+/**
+ * Guía contra el adaptador HTTP real. `cambiarEnPost` cambia el producto en
+ * Nortex justo cuando llega el POST de la venta: después de la última
+ * relectura del asistente y antes de que Nortex guarde (la reproducción del juez).
+ */
+async function guiaHttp(cambiarEnPost) {
+  const h = nortexHttpConLogin();
+  h.catalogo.push({ id: 'p1', name: 'Frijol', price: 18, cost: 15, stock: 10, unit: 'libra' });
+  const transport = async (url, init) => {
+    if (new URL(url).pathname === '/api/sales' && init.method === 'POST') cambiarEnPost(h.catalogo[0]);
+    return h.transport(url, init);
+  };
+  const nortex = puertoNortexApi({ base: 'https://nortex.test', token: 'tok-cli-falso' }, { transport, ahora: () => new Date('2026-11-24T20:00:00Z') });
+  const g = new GuiaPrimeraVenta({ nortex, productos: [{ id: 'p1' }], env: {} });
+  await g.iniciar();
+  await g.responder('1');
+  const propuesta = await g.responder('2');
+  return { h, g, propuesta };
+}
+
+test('Y2: la unidad cambia (libra -> arroba) entre la última lectura y el guardado -> no escribe y vuelve a pedir confirmación', async () => {
+  const { h, g, propuesta } = await guiaHttp((p) => { p.unit = 'arroba'; });
+  assert.match(propuesta.texto, /2 libras de Frijol a C\$18\.00/);
+  const r = await g.responder('sí');
+  assert.equal(h.ventas.length, 0, 'Registró dos arrobas después de confirmar dos libras');
+  assert.equal(h.catalogo[0].stock, 10);
+  assert.notEqual(g.paso, 'hecho');
+  assert.equal(g.paso, 'confirmar', 'se vuelve a pedir el «sí» con el dato nuevo');
+  assert.match(r.texto, /No registré la venta/);
+  assert.match(r.texto, /arrobas? de Frijol/, 'la nueva propuesta muestra la unidad nueva');
+  // Con el dato nuevo a la vista, un «sí» nuevo sí registra lo que se ve.
+  const r2 = await g.responder('sí');
+  assert.equal(r2.guia, 'hecho');
+  assert.equal(h.ventas.length, 1);
+  assert.equal(h.catalogo[0].stock, 8);
+});
+
+test('Y3 control: sin cambios, una sola venta con el precio y la unidad confirmados', async () => {
+  const { h, g } = await guiaHttp(() => {});
+  const r = await g.responder('sí');
+  assert.equal(r.guia, 'hecho');
+  assert.equal(h.ventas.length, 1);
+  assert.equal(Number(h.ventas[0].total), 36);
+  assert.equal(h.catalogo[0].stock, 8);
+});
