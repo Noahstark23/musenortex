@@ -163,8 +163,15 @@ export function puertoNortexApi(sesion, { transport = globalThis.fetch, ahora = 
       const metodo = FORMA_PAGO[formaPago];
       if (!metodo) throw new RutaEscrituraNoDisponible(`registrarVenta con forma de pago «${formaPago}»`);
       const venta = await pedir('POST', '/api/sales', {
-        // El precio NO se manda: Nortex lo resuelve desde el producto.
-        items: items.map((i) => ({ id: i.productoId, quantity: i.cantidad })),
+        // El precio NO se manda: Nortex lo resuelve desde el producto e ignora
+        // el del cliente. La unidad confirmada SÍ viaja como `presentation`:
+        // Nortex la compara con la unidad del producto dentro de la transacción
+        // de la venta y, si ya no coincide, responde 400 sin escribir.
+        items: items.map((i) => ({
+          id: i.productoId,
+          quantity: i.cantidad,
+          ...(typeof i.unidad === 'string' && i.unidad ? { presentation: { quantity: i.cantidad, unit: i.unidad } } : {}),
+        })),
         paymentMethod: metodo,
       });
       const v = venta?.sale ?? venta;

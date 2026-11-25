@@ -91,6 +91,33 @@ export function unidadNortex(u) {
   return t === '' ? null : t;
 }
 
+/**
+ * Compara lo que el dueño confirmó (precio, unidad) con el producto releído
+ * de Nortex. Si algo cambió, lanza PropuestaVencida: no se escribe y hay que
+ * volver a proponer.
+ */
+function compararConConfirmado(item, producto) {
+  const cambios = [];
+  if (item.precio !== undefined && !iguales(producto.precio, item.precio)) {
+    cambios.push(`el precio pasó de ${cordobas(item.precio)} a ${cordobas(producto.precio)}`);
+  }
+  if (item.unidad !== undefined) {
+    const confirmada = unidadNortex(item.unidad);
+    const leida = unidadNortex(producto.unidad);
+    if (confirmada !== null && leida === null) {
+      throw new ArgumentosInvalidos(
+        `Usted confirmó ${producto.nombre} por «${confirmada}», pero Nortex ya no informa la unidad. No puedo comprobar lo que confirmó. No registré la venta.`,
+      );
+    }
+    if (confirmada !== leida) {
+      cambios.push(`la unidad pasó de ${confirmada === null ? 'ninguna' : `«${confirmada}»`} a «${leida}»`);
+    }
+  }
+  if (cambios.length > 0) {
+    throw new PropuestaVencida(`${producto.nombre} cambió en Nortex desde que se lo propuse: ${cambios.join(' y ')}. No registré la venta.`, producto);
+  }
+}
+
 // ── Validación (sin tocar Nortex): se corre al proponer y al ejecutar ──────
 
 const VALIDAR = {
@@ -236,29 +263,34 @@ const EJECUTAR = {
       }
       // Se cobra exactamente lo confirmado: si el precio o la unidad cambiaron
       // desde la propuesta, se para acá, antes de cualquier escritura.
-      const cambios = [];
-      if (item.precio !== undefined && !iguales(producto.precio, item.precio)) {
-        cambios.push(`el precio pasó de ${cordobas(item.precio)} a ${cordobas(producto.precio)}`);
-      }
-      if (item.unidad !== undefined) {
-        const confirmada = unidadNortex(item.unidad);
-        const leida = unidadNortex(producto.unidad);
-        if (confirmada !== null && leida === null) {
-          throw new ArgumentosInvalidos(
-            `Usted confirmó ${producto.nombre} por «${confirmada}», pero Nortex ya no informa la unidad. No puedo comprobar lo que confirmó. No registré la venta.`,
-          );
-        }
-        if (confirmada !== leida) {
-          cambios.push(`la unidad pasó de ${confirmada === null ? 'ninguna' : `«${confirmada}»`} a «${leida}»`);
-        }
-      }
-      if (cambios.length > 0) {
-        throw new PropuestaVencida(`${producto.nombre} cambió en Nortex desde que se lo propuse: ${cambios.join(' y ')}. No registré la venta.`, producto);
-      }
-      items.push({ productoId: producto.id, nombre: producto.nombre, cantidad: item.cantidad, precioUnitario: producto.precio, stockAntes: Number(producto.stock) });
+      compararConConfirmado(item, producto);
+      items.push({
+        productoId: producto.id,
+        nombre: producto.nombre,
+        cantidad: item.cantidad,
+        precioUnitario: producto.precio,
+        stockAntes: Number(producto.stock),
+        // La unidad confirmada viaja con la venta: Nortex rechaza la línea si
+        // el producto ya no está en esa unidad cuando la guarda.
+        ...(typeof item.unidad === 'string' ? { unidad: unidadNortex(item.unidad) } : {}),
+      });
     }
     const esperado = items.reduce((s, i) => s + i.cantidad * i.precioUnitario, 0);
-    const venta = await nortex.registrarVenta({ items, formaPago: a.forma_pago });
+    let venta;
+    try {
+      venta = await nortex.registrarVenta({ items, formaPago: a.forma_pago });
+    } catch (err) {
+      // Un 4xx de Nortex a la venta es un rechazo: no se guardó nada. Si fue
+      // porque el producto cambió justo antes de guardar, se vuelve a proponer
+      // con el dato nuevo a la vista.
+      if (err?.status >= 400 && err?.status < 500 && typeof nortex.leerProducto === 'function') {
+        for (const [k, i] of items.entries()) {
+          const ahora = await nortex.leerProducto(i.productoId);
+          if (ahora) compararConConfirmado(a.items[k], ahora);
+        }
+      }
+      throw err;
+    }
     if (!venta?.numeroFactura) {
       throw new VerificacionFallida('Nortex no devolvió número de factura para la venta.');
     }
