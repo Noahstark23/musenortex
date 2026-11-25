@@ -92,3 +92,24 @@ test('Y3 control: sin cambios, una sola venta con el precio y la unidad confirma
   assert.equal(Number(h.ventas[0].total), 36);
   assert.equal(h.catalogo[0].stock, 8);
 });
+
+// Y1 NO está resuelto y queda a la vista como `todo`: corre en cada `npm test`
+// y su resultado se informa, pero no tumba la suite. Nortex calcula el precio
+// de la línea desde el producto dentro de su transacción
+// (calculateAuthoritativeUnitPrice) e ignora el precio que manda el cliente:
+// un cambio de precio que entra entre la última relectura y el guardado no se
+// puede atar desde el asistente. Hace falta que Nortex acepte un precio
+// esperado por línea y rechace si no coincide (o vender desde una proforma).
+// Hoy la venta queda y el asistente lo detecta después: «salió por C$40.00 y
+// esperaba C$36.00», sin repetirla (guía en 'revisar').
+test('Y1: el precio cambia (C$18 -> C$20) entre la última lectura y el guardado -> no debería cobrar sin nueva confirmación', {
+  todo: 'necesita que Nortex condicione la venta al precio confirmado (PREGUNTA a Noel, trabajo 042)',
+}, async () => {
+  const { h, g } = await guiaHttp((p) => { p.price = 20; });
+  const r = await g.responder('sí');
+  // Lo que hoy sí está garantizado: no dice «hecho» y avisa la diferencia.
+  assert.notEqual(g.paso, 'hecho');
+  assert.match(r.texto, /salió por C\$40\.00 y esperaba C\$36\.00/);
+  // Lo que falta: que no se guarde.
+  assert.equal(h.ventas.length, 0, 'Se guardó y descontó una venta a C$40 después de confirmar dos libras a C$18');
+});
