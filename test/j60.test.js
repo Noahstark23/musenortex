@@ -9,6 +9,8 @@ import { test } from 'node:test';
 
 import { readTotalUsd, resolveBudgetCapUsd } from '../src/budget.js';
 import { BudgetExceeded, EmberClient } from '../src/ember-client.js';
+import { McpClient } from '../src/mcp-client.js';
+import { TOOLS } from '../src/tools.js';
 import { FAKE_KEY, fakeTransport, tempTracePath } from './helpers.js';
 
 const MESSAGES = [{ role: 'user', content: 'Prueba local del juez' }];
@@ -100,4 +102,53 @@ test('J60-3b: la traza falla al anotar una llamada ya hecha -> el cliente no vue
   const segundo = await intentar(() => client.chat({ messages: MESSAGES, max_tokens: 1000 }));
   assert.equal(fake.calls.length, 1, `una llamada sin anotar no habilita otra (errores: ${primero}, ${segundo}; total anotado US$${readTotalUsd(tracePath)})`);
   assert.deepEqual([primero, segundo], ['TRAZA_NO_ESCRIBIBLE', 'TRAZA_NO_ESCRIBIBLE']);
+});
+
+// ── J-60 (2): el cliente MCP no es una vía de escritura ────────────────────
+// Las escrituras del asistente van SOLO por src/ejecutores.js (candado Demo +
+// «sí» del dueño). El cliente MCP, exportado y sin usuarios en src/, mandaba
+// cualquier acción a tools/call sin mirar tenant ni confirmación.
+
+const ACCIONES = TOOLS.filter((tool) => tool.kind === 'action');
+const ENTRADAS = {
+  agregar_producto: { nombre: 'J60 ficticio', precio: 1 },
+  registrar_venta: { items: [{ producto: 'J60 ficticio', cantidad: 1 }], forma_pago: 'efectivo' },
+  anotar_fiado: { cliente: 'J60 ficticio', monto: 1 },
+  configurar_negocio_alta: { negocio: { nombre: 'J60 ficticio', rubro: 'prueba' }, productos: [{ nombre: 'J60 ficticio', precio: 1 }] },
+};
+
+function mcpFalso() {
+  const enviados = [];
+  const client = new McpClient({
+    env: { NORTEX_MCP_TOKEN: 'token-falso-de-test' },
+    transport: async (_url, init) => {
+      const request = JSON.parse(init.body);
+      enviados.push(request);
+      return { ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({ jsonrpc: '2.0', id: request.id, result: { simulated: true } }) };
+    },
+  });
+  return { client, enviados };
+}
+
+for (const escenario of [
+  { nombre: 'tenant ajeno incluso confirmado', contexto: { tenantId: 'tenant-ajeno-j60', confirmed: true } },
+  { nombre: 'tenant ausente incluso confirmado', contexto: { confirmed: true } },
+  { nombre: 'Demo sin confirmación', contexto: { tenantId: 'demo', confirmed: false } },
+]) {
+  test(`J60-2: el cliente MCP no manda ninguna de las ${ACCIONES.length} acciones (${escenario.nombre})`, async () => {
+    const { client, enviados } = mcpFalso();
+    const errores = [];
+    for (const tool of ACCIONES) {
+      errores.push(await intentar(() => client.callTool(tool.name, { ...ENTRADAS[tool.name], ...escenario.contexto })));
+      errores.push(await intentar(() => client.request('tools/call', { name: tool.name, arguments: { ...ENTRADAS[tool.name], ...escenario.contexto } })));
+    }
+    assert.equal(enviados.length, 0, `ninguna acción insegura debe alcanzar el transporte (enviadas: ${enviados.map((r) => r.params.name)})`);
+    assert.ok(errores.every((e) => e === 'ACCION_POR_MCP'), String(errores));
+  });
+}
+
+test('J60-2 control: las lecturas siguen pasando por el cliente MCP', async () => {
+  const { client, enviados } = mcpFalso();
+  assert.deepEqual(await client.callTool('ventas_de_hoy', {}), { simulated: true });
+  assert.equal(enviados.length, 1);
 });
