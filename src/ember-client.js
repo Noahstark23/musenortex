@@ -155,15 +155,7 @@ export class EmberClient {
     const apiKey = this.env[API_KEY_ENV];
     if (!apiKey) throw new MissingApiKey();
 
-    // 2) Corte duro: el acumulado sale de la traza en disco y se le suma lo
-    //    PEOR que puede costar esta llamada; si no entra, no se llama.
-    const usedModel = model ?? this.model;
-    const body = { model: usedModel, messages, ...extra };
-    if (tools?.length) body.tools = tools;
-    if (!Number.isInteger(body.max_tokens) || body.max_tokens <= 0) throw new MaxTokensRequerido(body.max_tokens);
-    assertWithinBudget(this.tracePath, this.budgetCapUsd, reservaUnits(body, body.max_tokens));
-
-    // 3) Sin traza donde anotar no se llama: una llamada sin anotar es gasto
+    // 2) Sin traza donde anotar no se llama: una llamada sin anotar es gasto
     //    que el corte no ve. Y si una llamada anterior quedó sin anotar, esta
     //    instancia ya no llama más (el corte ya no sabe cuánto se gastó).
     if (this._sinAnotar) throw new TrazaNoEscribible(this.tracePath, this._sinAnotar, { anterior: true });
@@ -172,6 +164,16 @@ export class EmberClient {
     } catch (err) {
       throw new TrazaNoEscribible(this.tracePath, err);
     }
+
+    // 3) Corte duro: el acumulado sale de la traza en disco. Primero lo ya
+    //    gastado; después se le suma lo PEOR que puede costar esta llamada
+    //    (que por eso necesita max_tokens) y, si no entra, no se llama.
+    assertWithinBudget(this.tracePath, this.budgetCapUsd);
+    const usedModel = model ?? this.model;
+    const body = { model: usedModel, messages, ...extra };
+    if (tools?.length) body.tools = tools;
+    if (!Number.isInteger(body.max_tokens) || body.max_tokens <= 0) throw new MaxTokensRequerido(body.max_tokens);
+    assertWithinBudget(this.tracePath, this.budgetCapUsd, reservaUnits(body, body.max_tokens));
 
     // 4) Llamada.
     const res = await this.transport(`${this.baseUrl}/chat/completions`, {
