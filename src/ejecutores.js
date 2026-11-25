@@ -39,9 +39,15 @@ export class VerificacionFallida extends Error {
   }
 }
 
-/** Un número que Nortex no dio (null, vacío) no es cero: no es igual a nada. */
+/**
+ * Un número que Nortex no dio (null, vacío) no es cero: no es igual a nada.
+ * Solo vale un número finito o un decimal escrito como texto («18.00», como
+ * manda Nortex los Decimal). Number() no sirve de filtro: Number(true) es 1,
+ * Number([10]) es 10 y Number('0x0A') es 10.
+ */
 export function hayNumero(v) {
-  return v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+  if (typeof v === 'number') return Number.isFinite(v);
+  return typeof v === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(v);
 }
 
 /** C$1,234.50. Un monto que falta NO se escribe como C$0.00: es un error. */

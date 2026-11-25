@@ -9,6 +9,7 @@
 
 import { randomBytes } from 'node:crypto';
 
+import { hayNumero } from './ejecutores.js';
 import { RutaEscrituraNoDisponible } from './nortex-demo.js';
 
 export const ZONA_NEGOCIO = 'America/Managua';
@@ -24,10 +25,9 @@ export class NortexHttpError extends Error {
 
 const FORMA_PAGO = { efectivo: 'CASH', tarjeta: 'CARD', transferencia: 'TRANSFER' };
 
+/** El número que informó Nortex, o null si lo que vino no es un número (ver hayNumero). */
 function num(v) {
-  if (v === null || v === undefined || v === '') return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
+  return hayNumero(v) ? Number(v) : null;
 }
 
 /** Normaliza para comparar nombres: sin tildes, sin mayúsculas, espacios simples. */
