@@ -152,3 +152,26 @@ test('J60-2 control: las lecturas siguen pasando por el cliente MCP', async () =
   assert.deepEqual(await client.callTool('ventas_de_hoy', {}), { simulated: true });
   assert.equal(enviados.length, 1);
 });
+
+// ── Orden de los cortes (prueba original del juez J-60, sin max_tokens) ────
+// Lo que no depende de la petición (gasto ya hecho, traza) se dice primero:
+// con US$8 gastados la respuesta es «presupuesto agotado», no «falta max_tokens».
+
+test('J60 orden: con US$8 gastados y sin max_tokens, el motivo es el presupuesto', async (t) => {
+  const tracePath = tempTracePath(t);
+  sembrar(tracePath, 8);
+  const fake = fakeTransport();
+  const client = new EmberClient({ transport: fake.transport, env: { META_MODEL_API_KEY: FAKE_KEY }, tracePath });
+  assert.equal(await intentar(() => client.chat({ messages: MESSAGES })), 'BUDGET_EXCEEDED');
+  assert.equal(fake.calls.length, 0);
+});
+
+test('J60 orden: con la traza imposible de escribir y sin max_tokens, el motivo es la traza', async (t) => {
+  const base = tempTracePath(t);
+  mkdirSync(dirname(base), { recursive: true });
+  writeFileSync(`${dirname(base)}/no-es-carpeta`, 'fixture');
+  const fake = fakeTransport();
+  const client = new EmberClient({ transport: fake.transport, env: { META_MODEL_API_KEY: FAKE_KEY }, tracePath: `${dirname(base)}/no-es-carpeta/usage.jsonl` });
+  assert.equal(await intentar(() => client.chat({ messages: MESSAGES })), 'TRAZA_NO_ESCRIBIBLE');
+  assert.equal(fake.calls.length, 0);
+});
