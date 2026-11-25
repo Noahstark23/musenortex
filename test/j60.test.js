@@ -148,6 +148,17 @@ for (const escenario of [
   });
 }
 
+test('J60-2 (juez JX2): tampoco por notify — una acción con tenant ajeno y sin «sí» no llega al transporte', async () => {
+  const { client, enviados } = mcpFalso();
+  const errores = [];
+  for (const tool of ACCIONES) {
+    errores.push(await intentar(() => client.notify('tools/call', { name: tool.name, arguments: { ...ENTRADAS[tool.name], tenantId: 'tenant-ajeno', confirmed: false } })));
+  }
+  errores.push(await intentar(() => client.notify('tools/call', { name: 'herramienta_desconocida', arguments: {} })));
+  assert.equal(enviados.length, 0, `una acción alcanzó el transporte por notify (enviadas: ${enviados.map((r) => r.params?.name)})`);
+  assert.ok(errores.every((e) => e === 'ACCION_POR_MCP'), String(errores));
+});
+
 test('J60-2 control: las lecturas siguen pasando por el cliente MCP', async () => {
   const { client, enviados } = mcpFalso();
   assert.deepEqual(await client.callTool('ventas_de_hoy', {}), { simulated: true });
