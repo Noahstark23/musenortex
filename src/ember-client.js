@@ -7,6 +7,7 @@
 
 import {
   appendUsage,
+  asegurarTrazaEscribible,
   assertWithinBudget,
   readTotalUsd,
   reservaUnits,
@@ -35,6 +36,24 @@ export class MaxTokensRequerido extends Error {
     super(`La llamada a Ember necesita max_tokens (entero > 0; llegó ${JSON.stringify(valor ?? null)}): sin techo de salida no se garantiza el tope. La llamada NO se hizo.`);
     this.name = 'MaxTokensRequerido';
     this.code = 'MAX_TOKENS_REQUERIDO';
+  }
+}
+
+/** La traza no acepta escrituras: sin anotar el gasto no se llama. */
+export class TrazaNoEscribible extends Error {
+  constructor(tracePath, causa, { llamadaHecha = false, anterior = false } = {}) {
+    const motivo = `${causa?.code ?? causa?.name ?? 'error'}: ${causa?.message ?? causa}`;
+    super(
+      anterior
+        ? `Una llamada anterior a Ember se hizo y NO quedó anotada en ${tracePath} (${motivo}). No hago más llamadas: el corte de gasto ya no sabe cuánto se gastó. Anote ese gasto y reinicie.`
+        : llamadaHecha
+          ? `La llamada a Ember se hizo pero NO quedó anotada en ${tracePath} (${motivo}). No hago más llamadas: anote ese gasto y reinicie.`
+          : `No puedo escribir la traza de gasto en ${tracePath} (${motivo}). La llamada a Ember NO se hizo.`,
+    );
+    this.name = 'TrazaNoEscribible';
+    this.code = 'TRAZA_NO_ESCRIBIBLE';
+    this.llamadaHecha = llamadaHecha;
+    this.cause = causa;
   }
 }
 
@@ -96,6 +115,8 @@ export class EmberClient {
     this.budgetCapUsd = resolveBudgetCapUsd(opts.budgetCapUsd, this.env);
     this.now = opts.now ?? (() => new Date());
     this._queue = Promise.resolve();
+    // Error de la llamada que se hizo y no quedó anotada (bloquea las siguientes).
+    this._sinAnotar = null;
   }
 
   /** Acumulado gastado según la traza en disco (USD). */
@@ -142,8 +163,17 @@ export class EmberClient {
     if (!Number.isInteger(body.max_tokens) || body.max_tokens <= 0) throw new MaxTokensRequerido(body.max_tokens);
     assertWithinBudget(this.tracePath, this.budgetCapUsd, reservaUnits(body, body.max_tokens));
 
-    // 3) Llamada.
+    // 3) Sin traza donde anotar no se llama: una llamada sin anotar es gasto
+    //    que el corte no ve. Y si una llamada anterior quedó sin anotar, esta
+    //    instancia ya no llama más (el corte ya no sabe cuánto se gastó).
+    if (this._sinAnotar) throw new TrazaNoEscribible(this.tracePath, this._sinAnotar, { anterior: true });
+    try {
+      asegurarTrazaEscribible(this.tracePath);
+    } catch (err) {
+      throw new TrazaNoEscribible(this.tracePath, err);
+    }
 
+    // 4) Llamada.
     const res = await this.transport(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -165,7 +195,7 @@ export class EmberClient {
 
     const response = await res.json();
 
-    // 4) Traza: una línea por llamada exitosa.
+    // 5) Traza: una línea por llamada exitosa.
     const reported = response?.usage;
     const hasUsage = Number.isInteger(reported?.prompt_tokens) && Number.isInteger(reported?.completion_tokens);
     const tokensIn = hasUsage ? reported.prompt_tokens : estimateTokens(JSON.stringify(body));
@@ -173,15 +203,21 @@ export class EmberClient {
       ? reported.completion_tokens
       : estimateTokens(JSON.stringify(response?.choices ?? response ?? ''));
 
-    const usage = appendUsage(this.tracePath, {
-      promptSummary: summarizePrompt(messages, apiKey),
-      model: response?.model ?? usedModel,
-      tokensIn,
-      tokensOut,
-      now: this.now(),
-      // Si la API no informó `usage`, se cobra una estimación y se marca.
-      extra: hasUsage ? {} : { usage_estimated: true },
-    });
+    let usage;
+    try {
+      usage = appendUsage(this.tracePath, {
+        promptSummary: summarizePrompt(messages, apiKey),
+        model: response?.model ?? usedModel,
+        tokensIn,
+        tokensOut,
+        now: this.now(),
+        // Si la API no informó `usage`, se cobra una estimación y se marca.
+        extra: hasUsage ? {} : { usage_estimated: true },
+      });
+    } catch (err) {
+      this._sinAnotar = err;
+      throw new TrazaNoEscribible(this.tracePath, err, { llamadaHecha: true });
+    }
 
     return { response, usage };
   }

@@ -7,7 +7,7 @@
 // 1e-7 USD (una décima de micro-dólar), que es justo lo que cuesta un token de
 // entrada. Un token de salida cuesta 5 unidades.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 /** Tarifas oficiales de la guía del evento (USD por millón de tokens). */
@@ -149,6 +149,17 @@ export function assertWithinBudget(tracePath, capUsd, reserva = 0) {
     throw new BudgetExceeded(unitsToUsd(totalUnits), capUsd);
   }
   return unitsToUsd(totalUnits);
+}
+
+/**
+ * Comprueba, sin agregar líneas, que la traza se puede escribir: crea su
+ * carpeta si falta y verifica permiso de escritura sobre el archivo (o sobre
+ * la carpeta, si el archivo todavía no existe). Lanza si no.
+ */
+export function asegurarTrazaEscribible(tracePath) {
+  const dir = dirname(tracePath);
+  mkdirSync(dir, { recursive: true });
+  accessSync(existsSync(tracePath) ? tracePath : dir, constants.W_OK);
 }
 
 /**
