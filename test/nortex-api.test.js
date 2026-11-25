@@ -35,6 +35,7 @@ function nortexHttp({ negocio = 'Pulpería La Demo', productos = [] } = {}) {
   const llamadas = [];
   const catalogo = productos.map((p) => ({ ...p }));
   const ventas = [];
+  const fotos = [];
   const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
   const transport = async (url, init = {}) => {
     const u = new URL(url);
@@ -57,12 +58,22 @@ function nortexHttp({ negocio = 'Pulpería La Demo', productos = [] } = {}) {
       return json(200, catalogo);
     }
     if (ruta === '/api/shifts/current') return json(200, { id: 's1', status: 'OPEN', startTime: '2026-09-22T18:53:37.553Z' });
+    if (ruta === '/api/quotations' && init.method === 'POST') {
+      // Proforma: foto del precio y la unidad del producto al cotizar.
+      const items = body.items.map((it, k) => {
+        const p = catalogo.find((x) => x.id === it.id);
+        return { id: p.id, productId: p.id, quotationItemId: `qi${fotos.length + k + 1}`, unitPriceExact: Number(p.price).toFixed(4), unit: p.unit ?? 'unidad', quantityExact: String(it.quantity) };
+      });
+      fotos.push(...items);
+      return json(200, { id: `q${fotos.length}`, status: 'SENT', items });
+    }
     if (ruta === '/api/sales' && init.method === 'POST') {
       let total = 0;
       for (const it of body.items) {
         const p = catalogo.find((x) => x.id === it.id);
+        const foto = fotos.find((f) => f.quotationItemId === it.quotationItemId);
         p.stock -= it.quantity;
-        total += p.price * it.quantity;
+        total += (foto ? Number(foto.unitPriceExact) : p.price) * it.quantity;
       }
       const v = { id: `v${ventas.length + 1}`, invoiceNumber: 100 + ventas.length, invoiceSeries: null, total: total.toFixed(4), status: 'COMPLETED' };
       ventas.push(v);

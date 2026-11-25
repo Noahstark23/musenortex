@@ -48,15 +48,17 @@ for (const ausente of [null, '', 'diez']) {
 // ── Bloqueante A — se guarda exactamente lo confirmado, o no se escribe ────
 
 /**
- * Guía contra el adaptador HTTP real. `cambiarEnPost` cambia el producto en
- * Nortex justo cuando llega el POST de la venta: después de la última
- * relectura del asistente y antes de que Nortex guarde (la reproducción del juez).
+ * Guía contra el adaptador HTTP real. `cambiar(ruta, producto)` corre en cada
+ * POST antes de que Nortex lo procese: con ruta '/api/sales' es la
+ * reproducción del juez (el producto cambia después de la última relectura y
+ * antes de que Nortex guarde la venta); con '/api/quotations', el cambio entra
+ * justo antes de que Nortex fije los términos de la venta.
  */
-async function guiaHttp(cambiarEnPost) {
+async function guiaHttp(cambiar, { unidad = 'libra' } = {}) {
   const h = nortexHttpConLogin();
-  h.catalogo.push({ id: 'p1', name: 'Frijol', price: 18, cost: 15, stock: 10, unit: 'libra' });
+  h.catalogo.push({ id: 'p1', name: 'Frijol', price: 18, cost: 15, stock: 10, unit: unidad });
   const transport = async (url, init) => {
-    if (new URL(url).pathname === '/api/sales' && init.method === 'POST') cambiarEnPost(h.catalogo[0]);
+    if (init.method === 'POST') cambiar(new URL(url).pathname, h.catalogo[0]);
     return h.transport(url, init);
   };
   const nortex = puertoNortexApi({ base: 'https://nortex.test', token: 'tok-cli-falso' }, { transport, ahora: () => new Date('2026-11-24T20:00:00Z') });
@@ -67,49 +69,84 @@ async function guiaHttp(cambiarEnPost) {
   return { h, g, propuesta };
 }
 
-test('Y2: la unidad cambia (libra -> arroba) entre la última lectura y el guardado -> no escribe y vuelve a pedir confirmación', async () => {
-  const { h, g, propuesta } = await guiaHttp((p) => { p.unit = 'arroba'; });
+const enVenta = (f) => (ruta, p) => { if (ruta === '/api/sales') f(p); };
+const alCotizar = (f) => (ruta, p) => { if (ruta === '/api/quotations') f(p); };
+
+/** Lo guardado es exactamente lo confirmado: 2 <unidad> a C$18 = C$36, stock 10 -> 8. */
+function guardadoComoConfirmado(h, { unidad = 'libra' } = {}) {
+  assert.equal(h.ventas.length, 1);
+  assert.equal(Number(h.ventas[0].total), 36, `se guardó una venta de C$${h.ventas[0].total} después de confirmar dos ${unidad}s a C$18`);
+  assert.deepEqual(h.ventas[0].lineas, [{ productId: 'p1', quantity: 2, unitPrice: 18, unitAtSale: unidad }]);
+  assert.equal(h.catalogo[0].stock, 8);
+}
+
+test('Y1: el precio cambia (C$18 -> C$20) entre la última lectura y el guardado -> se guarda C$36, lo confirmado', async () => {
+  const { h, g, propuesta } = await guiaHttp(enVenta((p) => { p.price = 20; }));
   assert.match(propuesta.texto, /2 libras de Frijol a C\$18\.00/);
   const r = await g.responder('sí');
-  assert.equal(h.ventas.length, 0, 'Registró dos arrobas después de confirmar dos libras');
+  guardadoComoConfirmado(h);
+  assert.equal(r.guia, 'hecho');
+  assert.match(r.texto, /Factura A-100 por C\$36\.00/);
+});
+
+test('Y1 variante: el precio cambia antes de que Nortex fije la venta -> no escribe y vuelve a pedir el «sí» con C$20 a la vista', async () => {
+  const { h, g } = await guiaHttp(alCotizar((p) => { p.price = 20; }));
+  const r = await g.responder('sí');
+  assert.equal(h.ventas.length, 0, 'Se guardó una venta a C$40 después de confirmar dos libras a C$18');
   assert.equal(h.catalogo[0].stock, 10);
-  assert.notEqual(g.paso, 'hecho');
-  assert.equal(g.paso, 'confirmar', 'se vuelve a pedir el «sí» con el dato nuevo');
+  assert.equal(g.paso, 'confirmar');
+  assert.match(r.texto, /el precio pasó de C\$18\.00 a C\$20\.00/);
   assert.match(r.texto, /No registré la venta/);
-  assert.match(r.texto, /arrobas? de Frijol/, 'la nueva propuesta muestra la unidad nueva');
-  // Con el dato nuevo a la vista, un «sí» nuevo sí registra lo que se ve.
+  assert.match(r.texto, /2 libras de Frijol a C\$20\.00/);
   const r2 = await g.responder('sí');
   assert.equal(r2.guia, 'hecho');
   assert.equal(h.ventas.length, 1);
-  assert.equal(h.catalogo[0].stock, 8);
+  assert.equal(Number(h.ventas[0].total), 40);
+});
+
+test('Y2: la unidad cambia (libra -> arroba) entre la última lectura y el guardado -> se guardan 2 libras a C$18, lo confirmado', async () => {
+  const { h, g, propuesta } = await guiaHttp(enVenta((p) => { p.unit = 'arroba'; }));
+  assert.match(propuesta.texto, /2 libras de Frijol a C\$18\.00/);
+  await g.responder('sí');
+  guardadoComoConfirmado(h);
+  assert.doesNotMatch(JSON.stringify(h.ventas), /arroba/, 'Registró arrobas después de confirmar libras');
+});
+
+test('Y2 variante: la unidad cambia antes de que Nortex fije la venta -> no escribe y vuelve a pedir el «sí» con arrobas a la vista', async () => {
+  const { h, g } = await guiaHttp(alCotizar((p) => { p.unit = 'arroba'; }));
+  const r = await g.responder('sí');
+  assert.equal(h.ventas.length, 0, 'Registró dos arrobas después de confirmar dos libras');
+  assert.equal(h.catalogo[0].stock, 10);
+  assert.equal(g.paso, 'confirmar', 'se vuelve a pedir el «sí» con el dato nuevo');
+  assert.match(r.texto, /No registré la venta/);
+  assert.match(r.texto, /2 arrobas de Frijol a C\$18\.00/);
+  const r2 = await g.responder('sí');
+  assert.equal(r2.guia, 'hecho');
+  assert.equal(h.ventas.length, 1);
+  assert.equal(h.ventas[0].lineas[0].unitAtSale, 'arroba');
+});
+
+test('Y2 con unidad confirmada vacía («2 unidades»), cambia a arroba en el guardado -> se guardan 2 unidades a C$18 (juez ronda 1, Z2)', async () => {
+  const { h, g, propuesta } = await guiaHttp(enVenta((p) => { p.unit = 'arroba'; }), { unidad: null });
+  assert.match(propuesta.texto, /2 unidades de Frijol a C\$18\.00/);
+  await g.responder('sí');
+  guardadoComoConfirmado(h, { unidad: 'unidad' });
+  assert.doesNotMatch(JSON.stringify(h.ventas), /arroba/, 'Registró arrobas sin unidad confirmada');
+});
+
+test('Y2 con unidad confirmada vacía, cambia a arroba antes de fijar la venta -> no escribe', async () => {
+  const { h, g } = await guiaHttp(alCotizar((p) => { p.unit = 'arroba'; }), { unidad: null });
+  const r = await g.responder('sí');
+  assert.equal(h.ventas.length, 0);
+  assert.equal(h.catalogo[0].stock, 10);
+  assert.equal(g.paso, 'confirmar');
+  assert.match(r.texto, /2 arrobas de Frijol/);
 });
 
 test('Y3 control: sin cambios, una sola venta con el precio y la unidad confirmados', async () => {
   const { h, g } = await guiaHttp(() => {});
   const r = await g.responder('sí');
   assert.equal(r.guia, 'hecho');
-  assert.equal(h.ventas.length, 1);
-  assert.equal(Number(h.ventas[0].total), 36);
-  assert.equal(h.catalogo[0].stock, 8);
-});
-
-// Y1 NO está resuelto y queda a la vista como `todo`: corre en cada `npm test`
-// y su resultado se informa, pero no tumba la suite. Nortex calcula el precio
-// de la línea desde el producto dentro de su transacción
-// (calculateAuthoritativeUnitPrice) e ignora el precio que manda el cliente:
-// un cambio de precio que entra entre la última relectura y el guardado no se
-// puede atar desde el asistente. Hace falta que Nortex acepte un precio
-// esperado por línea y rechace si no coincide (o vender desde una proforma).
-// Hoy la venta queda y el asistente lo detecta después: «salió por C$40.00 y
-// esperaba C$36.00», sin repetirla (guía en 'revisar').
-test('Y1: el precio cambia (C$18 -> C$20) entre la última lectura y el guardado -> no debería cobrar sin nueva confirmación', {
-  todo: 'necesita que Nortex condicione la venta al precio confirmado (PREGUNTA a Noel, trabajo 042)',
-}, async () => {
-  const { h, g } = await guiaHttp((p) => { p.price = 20; });
-  const r = await g.responder('sí');
-  // Lo que hoy sí está garantizado: no dice «hecho» y avisa la diferencia.
-  assert.notEqual(g.paso, 'hecho');
-  assert.match(r.texto, /salió por C\$40\.00 y esperaba C\$36\.00/);
-  // Lo que falta: que no se guarde.
-  assert.equal(h.ventas.length, 0, 'Se guardó y descontó una venta a C$40 después de confirmar dos libras a C$18');
+  guardadoComoConfirmado(h);
+  assert.deepEqual(h.cotizaciones.map((q) => q.status), ['CONVERTED'], 'una proforma, consumida por la venta');
 });

@@ -8,6 +8,9 @@ export function nortexFalso({ nombre = 'Pulpería La Demo', id = 't-demo', venta
   const fiados = [];
   const ventas = [...ventasPrevias];
   const escrituras = [];
+  // Proformas: no mueven dinero ni stock (por eso no van en `escrituras`),
+  // pero fijan el precio y la unidad que cobra la venta que las consume.
+  const cotizaciones = [];
   // Bitácora de auditoría como la de Nortex: una entrada por escritura.
   const auditoria = [];
   const auditar = (accion, detalles) => auditoria.unshift({ id: `a${auditoria.length + 1}`, accion, detalles, fecha: '2026-11-24T20:00:00.000Z', usuario: 'u-demo' });
@@ -17,6 +20,7 @@ export function nortexFalso({ nombre = 'Pulpería La Demo', id = 't-demo', venta
     fiados,
     ventas,
     escrituras,
+    cotizaciones,
     auditoria,
     async leerAuditoria() {
       return auditoria.map((a) => ({ ...a }));
@@ -64,12 +68,25 @@ export function nortexFalso({ nombre = 'Pulpería La Demo', id = 't-demo', venta
         masVendidos: [],
       };
     },
+    async cotizarVenta(items) {
+      const q = {
+        id: `q${cotizaciones.length + 1}`,
+        lineas: items.map((i, k) => {
+          const p = productos.find((x) => x.id === i.productoId);
+          return { productoId: p.id, lineaId: `q${cotizaciones.length + 1}-${k + 1}`, precio: p.precio, unidad: String(p.unidad ?? '').trim() || 'unidad', cantidad: i.cantidad };
+        }),
+      };
+      cotizaciones.push(q);
+      return structuredClone(q);
+    },
     async registrarVenta({ items }) {
       escrituras.push('registrarVenta');
       let total = 0;
       for (const i of items) {
         productos.find((p) => p.id === i.productoId).stock -= i.cantidad;
-        total += i.cantidad * i.precioUnitario;
+        // Una línea cotizada cobra el precio de la foto, como Nortex.
+        const foto = i.lineaId ? cotizaciones.flatMap((q) => q.lineas).find((l) => l.lineaId === i.lineaId) : null;
+        total += i.cantidad * (foto ? foto.precio : i.precioUnitario);
       }
       const venta = { id: `v${ventas.length + 1}`, numeroFactura: `F-${String(ventas.length + 1).padStart(4, '0')}`, total };
       ventas.push(venta);
@@ -134,6 +151,7 @@ export function nortexHttpConLogin({ negocio = 'Pulpería La Demo', tenantId = '
   const llamadas = [];
   const catalogo = [];
   const ventas = [];
+  const cotizaciones = [];
   let turno = cajaAbierta ? { id: 's1', status: 'OPEN', startTime: '2026-09-22T18:53:37.553Z' } : null;
   const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
   const norm = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -166,6 +184,28 @@ export function nortexHttpConLogin({ negocio = 'Pulpería La Demo', tenantId = '
       turno = { id: 's2', status: 'OPEN', startTime: '2026-11-24T13:00:00.000Z' };
       return json(200, turno);
     }
+    if (ruta === '/api/quotations' && metodo === 'POST') {
+      // Como Nortex (backend/routes/quotationCreate.ts + lib/quotationItems.ts):
+      // la proforma FIJA precio, unidad y cantidad de cada línea tal como
+      // estaban en el producto al cotizar (unidad vacía -> 'unidad').
+      if (!body?.customerName || !body?.expiresAt || !Array.isArray(body.items) || body.items.length === 0) {
+        return json(400, { error: 'Faltan datos de la cotización' });
+      }
+      const qid = `q${cotizaciones.length + 1}`;
+      const items = [];
+      for (const [k, it] of body.items.entries()) {
+        const p = catalogo.find((x) => x.id === (it.productId ?? it.id));
+        if (!p) return json(404, { error: 'Producto no encontrado', code: 'PRODUCT_NOT_FOUND' });
+        items.push({ qiid: `${qid}-${k + 1}`, productId: p.id, name: p.name, price: Number(p.price), quantity: Number(it.quantity), unit: String(p.unit ?? '').trim() || 'unidad' });
+      }
+      const q = { id: qid, status: 'SENT', expiresAt: body.expiresAt, items };
+      cotizaciones.push(q);
+      return json(200, {
+        id: q.id,
+        status: q.status,
+        items: items.map((l) => ({ id: l.productId, productId: l.productId, quotationItemId: l.qiid, name: l.name, price: l.price, unitPriceExact: l.price.toFixed(4), quantity: l.quantity, quantityExact: String(l.quantity), unit: l.unit })),
+      });
+    }
     if (ruta === '/api/sales' && metodo === 'POST') {
       // Como Nortex (saleItemMeasurementService.ts, directQuantity, dentro de la
       // transacción de la venta): si la línea trae `presentation`, su unidad
@@ -174,18 +214,43 @@ export function nortexHttpConLogin({ negocio = 'Pulpería La Demo', tenantId = '
       // (sin tabla de conversión): cualquier otra unidad se rechaza.
       for (const it of body.items) {
         const p = catalogo.find((x) => x.id === it.id);
-        if (it.presentation && (norm(it.presentation.unit).trim() !== norm(p.unit).trim() || Number(it.presentation.quantity) !== Number(it.quantity))) {
+        if (!it.quotationItemId && it.presentation && (norm(it.presentation.unit).trim() !== norm(p.unit).trim() || Number(it.presentation.quantity) !== Number(it.quantity))) {
           return json(400, { error: `La presentacion de ${p.name} no coincide con la cantidad base enviada`, code: 'INVALID_INPUT' });
         }
       }
+      // Línea cotizada (saleItemMeasurementService.ts:686-943 y
+      // salesService.ts:1046-1078): precio y unidad salen de la FOTO de la
+      // proforma, no del producto; la cantidad tiene que ser la cotizada, la
+      // venta tiene que traer todas sus líneas y la proforma se consume (SENT ->
+      // CONVERTED) en la misma transacción. Si algo no calza, 409 sin escribir.
+      const cotizadas = body.items.filter((it) => it.quotationItemId);
+      let cotizacion = null;
+      if (cotizadas.length > 0) {
+        cotizacion = cotizaciones.find((q) => q.items.some((l) => l.qiid === cotizadas[0].quotationItemId));
+        const invalida = (error) => json(409, { error, code: 'QUOTATION_INVALID' });
+        if (!cotizacion) return json(404, { error: 'La cotización no existe en este negocio', code: 'QUOTATION_INVALID' });
+        if (cotizadas.length !== body.items.length) return invalida('Una conversión no puede mezclar la cotización con líneas libres');
+        if (cotizacion.status !== 'SENT') return invalida('La cotización ya fue procesada o está vencida');
+        if (cotizacion.items.length !== cotizadas.length) return invalida('La venta debe incluir todas las líneas de la cotización');
+        for (const it of cotizadas) {
+          const l = cotizacion.items.find((x) => x.qiid === it.quotationItemId);
+          if (!l || l.productId !== it.id) return invalida('La línea cotizada no coincide con el producto enviado');
+          if (Number(it.quantity) !== l.quantity) return invalida('La cantidad enviada no coincide con la cotización');
+        }
+      }
       let total = 0;
+      const lineas = [];
       for (const it of body.items) {
         const p = catalogo.find((x) => x.id === it.id);
+        const l = cotizacion?.items.find((x) => x.qiid === it.quotationItemId);
+        const precio = l ? l.price : p.price;
         p.stock -= it.quantity;
-        total += p.price * it.quantity;
+        total += precio * it.quantity;
+        lineas.push({ productId: p.id, quantity: it.quantity, unitPrice: precio, unitAtSale: l ? l.unit : p.unit });
       }
+      if (cotizacion) cotizacion.status = 'CONVERTED';
       const v = { id: `v${ventas.length + 1}`, invoiceNumber: 100 + ventas.length, invoiceSeries: 'A', total: total.toFixed(2), status: 'COMPLETED' };
-      ventas.push(v);
+      ventas.push({ ...v, lineas });
       return json(200, v);
     }
     if (ruta === '/api/reports/sales') {
@@ -194,5 +259,5 @@ export function nortexHttpConLogin({ negocio = 'Pulpería La Demo', tenantId = '
     }
     return json(404, { error: 'no existe' });
   };
-  return { transport, llamadas, catalogo, ventas };
+  return { transport, llamadas, catalogo, ventas, cotizaciones };
 }
