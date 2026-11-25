@@ -3,6 +3,7 @@
 // repo. Transporte falso, traza temporal, sin red.
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { test } from 'node:test';
@@ -174,4 +175,92 @@ test('J60 orden: con la traza imposible de escribir y sin max_tokens, el motivo 
   const client = new EmberClient({ transport: fake.transport, env: { META_MODEL_API_KEY: FAKE_KEY }, tracePath: `${dirname(base)}/no-es-carpeta/usage.jsonl` });
   assert.equal(await intentar(() => client.chat({ messages: MESSAGES })), 'TRAZA_NO_ESCRIBIBLE');
   assert.equal(fake.calls.length, 0);
+});
+
+// ── Devolución del 042 (ronda 1): la reserva tiene que valer para TODOS los
+// que gastan sobre la misma traza, no solo para una instancia ─────────────
+
+/** Transporte que tarda: las dos llamadas se pisan si nada las ordena. */
+function transporteLento(completionTokens) {
+  let calls = 0;
+  const transport = async () => {
+    calls++;
+    await new Promise((r) => setTimeout(r, 20));
+    const payload = { model: 'fake', choices: [{ message: { role: 'assistant', content: 'ok' } }], usage: { prompt_tokens: 10, completion_tokens: completionTokens } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  return { transport, llamadas: () => calls };
+}
+
+test('J60-1e (juez JX1): dos clientes del mismo proceso, misma traza con US$7,99, a la vez -> el total no pasa de US$8', async (t) => {
+  const tracePath = tempTracePath(t);
+  sembrar(tracePath, 7.99);
+  // Saldo 100.000 unidades; cada llamada reserva 60.000 + el cuerpo: entra una sola.
+  const lento = transporteLento(12000);
+  const opts = { transport: lento.transport, env: { META_MODEL_API_KEY: FAKE_KEY }, tracePath };
+  const resultados = await Promise.allSettled([new EmberClient(opts), new EmberClient(opts)].map((c) => c.chat({ messages: MESSAGES, max_tokens: 12000 })));
+  assert.ok(readTotalUsd(tracePath) <= 8, `total US$${readTotalUsd(tracePath)} con estados ${resultados.map((r) => r.status)}`);
+  assert.equal(lento.llamadas(), 1);
+  assert.deepEqual(resultados.map((r) => (r.status === 'fulfilled' ? 'ok' : r.reason.code)), ['ok', 'BUDGET_EXCEEDED']);
+});
+
+test('J60-1f: dos PROCESOS sobre la misma traza con US$7,99, a la vez -> el total no pasa de US$8', async (t) => {
+  const tracePath = tempTracePath(t);
+  sembrar(tracePath, 7.99);
+  const dir = dirname(tracePath);
+  const modulo = new URL('../src/ember-client.js', import.meta.url).href;
+  // Cada proceso, si llega a llamar, espera dentro de la llamada a que el otro
+  // también llegue (o 1,5 s): si nada los ordena, las dos llamadas se solapan.
+  const hijo = (n) => `
+    const { EmberClient } = await import(${JSON.stringify(modulo)});
+    const { writeFileSync, existsSync } = await import('node:fs');
+    const dir = ${JSON.stringify(dir)};
+    const transport = async () => {
+      writeFileSync(dir + '/dentro-${n}', '');
+      const t0 = Date.now();
+      while (!existsSync(dir + '/dentro-${1 - n}') && Date.now() - t0 < 1500) await new Promise((r) => setTimeout(r, 10));
+      return { ok: true, status: 200, json: async () => ({ model: 'fake', choices: [], usage: { prompt_tokens: 10, completion_tokens: 12000 } }) };
+    };
+    const c = new EmberClient({ transport, env: { META_MODEL_API_KEY: 'llave-falsa' }, tracePath: ${JSON.stringify(tracePath)} });
+    try { await c.chat({ messages: [{ role: 'user', content: 'x' }], max_tokens: 12000 }); console.log('ok'); } catch (e) { console.log(e.code ?? e.name); }
+  `;
+  const correr = (n) => new Promise((listo) => {
+    const p = spawn(process.execPath, ['--input-type=module', '-e', hijo(n)], { stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = '';
+    p.stdout.on('data', (d) => { out += d; });
+    p.on('close', () => listo(out.trim()));
+  });
+  const salidas = await Promise.all([correr(0), correr(1)]);
+  assert.ok(readTotalUsd(tracePath) <= 8, `total US$${readTotalUsd(tracePath)} (procesos: ${salidas})`);
+  assert.equal(salidas.filter((s) => s === 'ok').length, 1, String(salidas));
+});
+
+test('J60-3c (juez JX3): HTTP 200 con cuerpo ilegible -> la llamada se hizo sin anotar: no se llama más, desde ninguna instancia', async (t) => {
+  const tracePath = tempTracePath(t);
+  let calls = 0;
+  const transport = async () => {
+    calls++;
+    return { ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected end of JSON input'); } };
+  };
+  const opts = { transport, env: { META_MODEL_API_KEY: FAKE_KEY }, tracePath };
+  const a = new EmberClient(opts);
+  const errores = [];
+  for (let i = 0; i < 2; i++) errores.push(await intentar(() => a.chat({ messages: MESSAGES, max_tokens: 1000 })));
+  errores.push(await intentar(() => new EmberClient(opts).chat({ messages: MESSAGES, max_tokens: 1000 })));
+  assert.equal(calls, 1, `una respuesta perdida no habilita repetir gasto sin anotar (errores: ${errores})`);
+  assert.equal(errores[0], 'TRAZA_NO_ESCRIBIBLE');
+});
+
+test('J60-3d: una llamada que no quedó anotada en un cliente bloquea también a otro cliente sobre la misma traza', async (t) => {
+  const tracePath = tempTracePath(t);
+  sembrar(tracePath, 0.001);
+  const fake = fakeTransport();
+  const transport = async (url, init) => {
+    chmodSync(tracePath, 0o444);
+    return fake.transport(url, init);
+  };
+  await intentar(() => new EmberClient({ transport, env: { META_MODEL_API_KEY: FAKE_KEY }, tracePath }).chat({ messages: MESSAGES, max_tokens: 1000 }));
+  chmodSync(tracePath, 0o644);
+  const otro = await intentar(() => new EmberClient({ transport: fake.transport, env: { META_MODEL_API_KEY: FAKE_KEY }, tracePath }).chat({ messages: MESSAGES, max_tokens: 1000 }));
+  assert.equal(fake.calls.length, 1, `otro cliente volvió a llamar con un gasto sin anotar (error: ${otro})`);
 });
