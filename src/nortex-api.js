@@ -159,18 +159,42 @@ export function puertoNortexApi(sesion, { transport = globalThis.fetch, ahora = 
       return { id: id ?? null };
     },
 
+    /**
+     * Proforma de Nortex (POST /api/quotations): fija en el servidor el precio,
+     * la unidad y la cantidad de cada línea tal como están AHORA en el
+     * producto. No mueve dinero ni stock; vence a los 10 minutos si no se
+     * vende. Devuelve la foto tal cual la informa Nortex.
+     */
+    async cotizarVenta(items) {
+      const q = await pedir('POST', '/api/quotations', {
+        customerName: 'Consumidor final',
+        items: items.map((i) => ({ id: i.productoId, quantity: i.cantidad })),
+        expiresAt: new Date(ahora().getTime() + 10 * 60 * 1000).toISOString(),
+      });
+      return {
+        id: q?.id ?? null,
+        lineas: (Array.isArray(q?.items) ? q.items : []).map((l) => ({
+          productoId: l.productId ?? l.id,
+          lineaId: l.quotationItemId ?? null,
+          precio: num(l.unitPriceExact ?? l.price),
+          unidad: l.unit ?? null,
+          cantidad: num(l.quantityExact ?? l.quantity),
+        })),
+      };
+    },
+
     async registrarVenta({ items, formaPago }) {
       const metodo = FORMA_PAGO[formaPago];
       if (!metodo) throw new RutaEscrituraNoDisponible(`registrarVenta con forma de pago «${formaPago}»`);
       const venta = await pedir('POST', '/api/sales', {
-        // El precio NO se manda: Nortex lo resuelve desde el producto e ignora
-        // el del cliente. La unidad confirmada SÍ viaja como `presentation`:
-        // Nortex la compara con la unidad del producto dentro de la transacción
-        // de la venta y, si ya no coincide, responde 400 sin escribir.
+        // El precio NO se manda: Nortex lo resuelve e ignora el del cliente.
+        // Con `quotationItemId` lo resuelve desde la proforma (cotizarVenta):
+        // cobra el precio y la unidad fijados ahí, exige la cantidad cotizada y
+        // consume la proforma en la misma transacción.
         items: items.map((i) => ({
           id: i.productoId,
           quantity: i.cantidad,
-          ...(typeof i.unidad === 'string' && i.unidad ? { presentation: { quantity: i.cantidad, unit: i.unidad } } : {}),
+          ...(i.lineaId ? { quotationItemId: i.lineaId } : {}),
         })),
         paymentMethod: metodo,
       });

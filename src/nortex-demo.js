@@ -6,6 +6,8 @@
 //   identidad()                 -> { nombre }
 //   crearProducto(datos)        -> { id }
 //   buscarProducto(nombre)      -> { id, nombre, precio, stock } | null
+//   cotizarVenta(items)         -> { id, lineas: [{ productoId, lineaId, precio, unidad, cantidad }] }
+//                                  (obligatorio para vender: fija lo confirmado)
 //   registrarVenta(datos)       -> { numeroFactura, total }
 //   anotarFiado(datos)          -> { id }
 //   leerFiado(id)               -> { id, cliente, monto } | null
@@ -96,6 +98,7 @@ export function puertoSinRuta() {
     identidad: sinRuta('identidad'),
     crearProducto: sinRuta('crearProducto'),
     buscarProducto: sinRuta('buscarProducto'),
+    cotizarVenta: sinRuta('cotizarVenta'),
     registrarVenta: sinRuta('registrarVenta'),
     anotarFiado: sinRuta('anotarFiado'),
     leerFiado: sinRuta('leerFiado'),

@@ -7,7 +7,7 @@
 // - Las respuestas son deterministas, en español neutro y cortas: confirmar y
 //   ejecutar no gastan una sola llamada al modelo.
 
-import { assertDemo } from './nortex-demo.js';
+import { RutaEscrituraNoDisponible, assertDemo } from './nortex-demo.js';
 
 export class ArgumentosInvalidos extends Error {
   constructor(mensaje) {
@@ -241,6 +241,7 @@ const EJECUTAR = {
   async registrar_venta(nortex, a, env) {
     await assertDemo(nortex, env);
     const items = [];
+    const releidos = [];
     for (const item of a.items) {
       const producto = item.productoId && typeof nortex.leerProducto === 'function'
         ? await nortex.leerProducto(item.productoId)
@@ -264,16 +265,38 @@ const EJECUTAR = {
       // Se cobra exactamente lo confirmado: si el precio o la unidad cambiaron
       // desde la propuesta, se para acá, antes de cualquier escritura.
       compararConConfirmado(item, producto);
+      releidos.push(producto);
       items.push({
         productoId: producto.id,
         nombre: producto.nombre,
         cantidad: item.cantidad,
         precioUnitario: producto.precio,
         stockAntes: Number(producto.stock),
-        // La unidad confirmada viaja con la venta: Nortex rechaza la línea si
-        // el producto ya no está en esa unidad cuando la guarda.
-        ...(typeof item.unidad === 'string' ? { unidad: unidadNortex(item.unidad) } : {}),
       });
+    }
+    // Lo confirmado se FIJA en Nortex antes de vender: la proforma congela el
+    // precio y la unidad de cada línea, y la venta que la consume cobra esa
+    // foto aunque el producto cambie después (Nortex, saleItemMeasurementService
+    // líneas cotizadas). Si la foto no es lo confirmado, no se vende.
+    if (typeof nortex.cotizarVenta !== 'function') {
+      throw new RutaEscrituraNoDisponible('registrar_venta sin proforma que fije el precio y la unidad confirmados');
+    }
+    const cotizacion = await nortex.cotizarVenta(items.map((i) => ({ productoId: i.productoId, cantidad: i.cantidad })));
+    for (const [k, i] of items.entries()) {
+      const linea = cotizacion?.lineas?.find((l) => l.productoId === i.productoId);
+      if (!linea?.lineaId || !iguales(linea.cantidad, i.cantidad)) {
+        throw new ArgumentosInvalidos(`Nortex no fijó ${i.cantidad} de ${i.nombre} para la venta. No registré la venta.`);
+      }
+      const confirmado = a.items[k];
+      const releido = releidos[k];
+      // Unidad vacía se muestra «unidades» y Nortex la fija como 'unidad'.
+      const unidadConfirmada = confirmado.unidad === undefined ? releido.unidad : confirmado.unidad;
+      compararConConfirmado(
+        { precio: confirmado.precio ?? releido.precio, unidad: unidadNortex(unidadConfirmada) ?? 'unidad' },
+        { ...releido, precio: linea.precio, unidad: unidadNortex(linea.unidad) ?? 'unidad' },
+      );
+      i.lineaId = linea.lineaId;
+      i.precioUnitario = linea.precio;
     }
     const esperado = items.reduce((s, i) => s + i.cantidad * i.precioUnitario, 0);
     let venta;

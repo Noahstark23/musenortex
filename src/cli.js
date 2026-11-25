@@ -25,6 +25,7 @@ const METODOS = [
   'buscarParecidos',
   'turnoActual',
   'abrirCaja',
+  'cotizarVenta',
   'registrarVenta',
   'resumenDelDia',
   'ventasDeHoy',
