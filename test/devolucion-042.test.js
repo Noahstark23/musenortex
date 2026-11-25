@@ -24,7 +24,7 @@ test('Y4: la relectura previa a vender no trae la existencia -> no escribe y dic
   assert.equal(n.ventas.length, 0, 'Escribió aunque no pudo leer la existencia antes de vender');
   assert.deepEqual(n.escrituras, []);
   assert.equal(n.productos[0].stock, 10);
-  assert.doesNotMatch(r.texto, /NaN/);
+  assert.doesNotMatch(r.texto, /NaN|undefined|null/, 'un dato que falta se dice, no se muestra crudo');
   assert.match(r.texto, /no inform[oó] la existencia/i);
   assert.match(r.texto, /No registré la venta/);
   assert.notEqual(g.paso, 'revisar', 'no se escribió nada: no hay venta que revisar');

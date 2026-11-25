@@ -225,7 +225,7 @@ export class GuiaPrimeraVenta {
     }
     return [
       'Paso 2 de 3 — qué vendió. Toque el número del producto:',
-      ...leidos.map((p, i) => `${i + 1}) ${p.nombre} — ${cordobas(p.precio)} (hay ${p.stock})`),
+      ...leidos.map((p, i) => `${i + 1}) ${p.nombre} — ${cordobas(p.precio)} (${hayNumero(p.stock) ? `hay ${p.stock}` : 'Nortex no informa la existencia'})`),
     ].join('\n');
   }
 

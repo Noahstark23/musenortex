@@ -222,6 +222,13 @@ const EJECUTAR = {
       if (producto.ambiguo) {
         throw new ArgumentosInvalidos(`Hay ${producto.ambiguo.length} productos llamados «${item.producto}». Dígame cuál. No registré la venta.`);
       }
+      // Sin existencia comprobable no se vende a ciegas: Number(undefined) es
+      // NaN y NaN < cantidad es falso, así que hay que pararlo explícitamente.
+      if (!hayNumero(producto.stock)) {
+        throw new ArgumentosInvalidos(
+          `Nortex no informó la existencia de ${producto.nombre}: no puedo comprobar que alcance. No registré la venta.`,
+        );
+      }
       if (Number(producto.stock) < item.cantidad) {
         throw new ArgumentosInvalidos(
           `Solo hay ${producto.stock} de ${producto.nombre}. No registré la venta.`,
