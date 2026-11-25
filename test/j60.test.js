@@ -3,7 +3,7 @@
 // repo. Transporte falso, traza temporal, sin red.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { test } from 'node:test';
 
@@ -56,4 +56,48 @@ test('J60-1d: si lo peor que puede costar la llamada entra en el saldo, se hace 
   assert.equal(fake.calls.length, 1);
   assert.ok(readTotalUsd(tracePath) <= 8, `total ${readTotalUsd(tracePath)}`);
   assert.equal(readFileSync(tracePath, 'utf8').trim().split('\n').length, 2);
+});
+
+// ── J-60 (3): sin traza que se pueda escribir no hay llamada ───────────────
+
+test('J60-3a: la carpeta de la traza no se puede crear -> ninguna llamada, ni la primera ni las siguientes', async (t) => {
+  const base = tempTracePath(t);
+  mkdirSync(dirname(base), { recursive: true });
+  // Un ARCHIVO donde debería estar la carpeta de la traza (el caso del juez).
+  writeFileSync(`${dirname(base)}/no-es-carpeta`, 'fixture');
+  const tracePath = `${dirname(base)}/no-es-carpeta/usage.jsonl`;
+  const fake = fakeTransport();
+  const client = new EmberClient({ transport: fake.transport, env: { META_MODEL_API_KEY: FAKE_KEY }, tracePath });
+  const errores = [];
+  for (let i = 0; i < 2; i++) errores.push(await intentar(() => client.chat({ messages: MESSAGES, max_tokens: 1000 })));
+  assert.equal(fake.calls.length, 0, `no se debe enviar si no puede persistir la traza (errores: ${errores})`);
+  assert.deepEqual(errores, ['TRAZA_NO_ESCRIBIBLE', 'TRAZA_NO_ESCRIBIBLE']);
+});
+
+/** Devuelve el código del error (o 'SIN_ERROR'). */
+async function intentar(fn) {
+  try {
+    await fn();
+    return 'SIN_ERROR';
+  } catch (err) {
+    return err.code ?? err.name;
+  }
+}
+
+test('J60-3b: la traza falla al anotar una llamada ya hecha -> el cliente no vuelve a llamar aunque la traza se recupere', async (t) => {
+  const tracePath = tempTracePath(t);
+  sembrar(tracePath, 0.001);
+  const fake = fakeTransport();
+  // La traza deja de aceptar escrituras mientras la llamada está en vuelo.
+  const transport = async (url, init) => {
+    chmodSync(tracePath, 0o444);
+    return fake.transport(url, init);
+  };
+  const client = new EmberClient({ transport, env: { META_MODEL_API_KEY: FAKE_KEY }, tracePath });
+  const primero = await intentar(() => client.chat({ messages: MESSAGES, max_tokens: 1000 }));
+  assert.equal(fake.calls.length, 1);
+  chmodSync(tracePath, 0o644); // la falla fue pasajera
+  const segundo = await intentar(() => client.chat({ messages: MESSAGES, max_tokens: 1000 }));
+  assert.equal(fake.calls.length, 1, `una llamada sin anotar no habilita otra (errores: ${primero}, ${segundo}; total anotado US$${readTotalUsd(tracePath)})`);
+  assert.deepEqual([primero, segundo], ['TRAZA_NO_ESCRIBIBLE', 'TRAZA_NO_ESCRIBIBLE']);
 });
