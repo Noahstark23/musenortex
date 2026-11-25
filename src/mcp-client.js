@@ -3,6 +3,22 @@
 // El token se lee SOLO de la variable de entorno NORTEX_MCP_TOKEN.
 // En este archivo va únicamente el NOMBRE de la variable, nunca un token.
 
+import { TOOLS } from './tools.js';
+
+/**
+ * Por este cliente solo pasan LECTURAS. Las escrituras van únicamente por
+ * src/ejecutores.js, con el candado de tenant Demo y el «sí» del dueño.
+ */
+const LECTURAS = new Set(TOOLS.filter((t) => t.kind === 'read').map((t) => t.name));
+
+export class AccionPorMcp extends Error {
+  constructor(nombre) {
+    super(`«${nombre}» no es una lectura: el cliente MCP no manda acciones. Las escrituras pasan por el asistente (candado Demo + «sí»). No se llamó al MCP.`);
+    this.name = 'AccionPorMcp';
+    this.code = 'ACCION_POR_MCP';
+  }
+}
+
 export const DEFAULT_MCP_URL = 'https://mcp.somosnortex.com/mcp';
 export const MCP_TOKEN_ENV = 'NORTEX_MCP_TOKEN';
 export const MCP_PROTOCOL_VERSION = '2025-06-18';
@@ -103,6 +119,8 @@ export class McpClient {
 
   /** Llamada JSON-RPC con respuesta. Devuelve `result` o lanza McpRpcError. */
   async request(method, params) {
+    // Falla cerrado: una herramienta que no está declarada como lectura no sale.
+    if (method === 'tools/call' && !LECTURAS.has(params?.name)) throw new AccionPorMcp(params?.name);
     const id = this._nextId++;
     const res = await this._post(buildRpcRequest(method, params, id));
     const contentType = res.headers?.get?.('content-type') ?? '';
