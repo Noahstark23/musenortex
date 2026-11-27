@@ -134,14 +134,31 @@ test('traza: si la API no informa usage, se cobra una estimación marcada', asyn
   assert.equal(readTotalUsd(tracePath), usage.cost_usd);
 });
 
-test('error HTTP: lanza EmberHttpError y no agrega línea de cobro', async (t) => {
-  const { client, tracePath, calls } = makeClient(t, { transportOpts: { status: 500 } });
+test('error HTTP 4xx: lanza EmberHttpError y no agrega línea de cobro (el proveedor la rechazó sin procesarla)', async (t) => {
+  const { client, tracePath, calls } = makeClient(t, { transportOpts: { status: 401 } });
   await assert.rejects(
     () => client.chat(PEDIDO),
-    (err) => err instanceof EmberHttpError && err.status === 500 && !err.message.includes(FAKE_KEY),
+    (err) => err instanceof EmberHttpError && err.status === 401 && !err.message.includes(FAKE_KEY),
   );
   assert.equal(calls.length, 1);
   assert.equal(existsSync(tracePath), false);
+  assert.equal(readTotalUsd(tracePath), 0);
+});
+
+// 085 (juez JZ1): un 5xx puede llegar después de que el proveedor generó y
+// cobró. Antes esta prueba pedía «sin línea de cobro» para un 500; ahora un
+// 5xx se anota como gastado por la reserva entera. El detalle, en jz1.test.js.
+test('error HTTP 5xx: lanza EmberHttpError y la llamada queda anotada como gastada', async (t) => {
+  const { client, tracePath, calls } = makeClient(t, { transportOpts: { status: 500 } });
+  await assert.rejects(
+    () => client.chat(PEDIDO),
+    (err) => err instanceof EmberHttpError && err.status === 500 && !err.message.includes(FAKE_KEY) && err.contabilizada === true,
+  );
+  assert.equal(calls.length, 1);
+  const [linea] = readTrace(tracePath);
+  assert.equal(linea.sin_respuesta, true);
+  assert.equal(linea.tokens_out, 1000);
+  assert.equal(readTotalUsd(tracePath), linea.cost_usd);
 });
 
 // ── Corte de presupuesto ───────────────────────────────────────────────────
