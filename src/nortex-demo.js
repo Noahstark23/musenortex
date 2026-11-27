@@ -9,9 +9,16 @@
 //   cotizarVenta(items)         -> { id, lineas: [{ productoId, lineaId, precio, unidad, cantidad }] }
 //                                  (obligatorio para vender: fija lo confirmado)
 //   registrarVenta(datos)       -> { numeroFactura, total }
-//   anotarFiado(datos)          -> { id }
-//   leerFiado(id)               -> { id, cliente, monto } | null
 //   ventasDeHoy()               -> { total, cantidad }
+// Gasto, fiado y resumen completo (087; ruta real en src/nortex-api.js):
+//   saldoCaja()                 -> { hayTurno, turnoPropio, turnoId, efectivo }
+//   registrarGasto({concepto, monto}) -> { id }      (salida de caja GASTO_OPERATIVO)
+//   leerGasto(id)               -> { id, tipo, categoria, moneda, monto, concepto, anulado, gastoId } | null
+//   buscarCliente(nombre)       -> { id, nombre, limite, deuda, bloqueado } | null
+//   leerCliente(id, nombre)     -> igual, por ID
+//   registrarVenta({..., formaPago: 'credito', clienteId}) -> el fiado es una venta al crédito
+//   leerVenta(id)               -> { id, total, saldo, estado, formaPago, clienteId, lineas } | null
+//   diaCompleto()               -> { fecha, ventas, gastos, fiado, caja } con agregados y registros
 //
 // RUTA REAL (2026-11-24): la API HTTP de Nortex con la sesión del tenant
 // Demo. El adaptador vive en src/nortex-api.js y la sesión en
@@ -100,8 +107,12 @@ export function puertoSinRuta() {
     buscarProducto: sinRuta('buscarProducto'),
     cotizarVenta: sinRuta('cotizarVenta'),
     registrarVenta: sinRuta('registrarVenta'),
-    anotarFiado: sinRuta('anotarFiado'),
-    leerFiado: sinRuta('leerFiado'),
     ventasDeHoy: sinRuta('ventasDeHoy'),
+    saldoCaja: sinRuta('saldoCaja'),
+    registrarGasto: sinRuta('registrarGasto'),
+    leerGasto: sinRuta('leerGasto'),
+    buscarCliente: sinRuta('buscarCliente'),
+    leerCliente: sinRuta('leerCliente'),
+    leerVenta: sinRuta('leerVenta'),
   };
 }

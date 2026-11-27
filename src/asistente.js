@@ -19,11 +19,11 @@ import {
 } from './alta-productos.js';
 import { BudgetExceeded } from './budget.js';
 import { empiezaConSi, esSi } from './confirmacion.js';
-import { ArgumentosInvalidos, cordobas, describirAccion, ejecutar, soportada, validar } from './ejecutores.js';
+import { ArgumentosInvalidos, cordobas, describirAccion, ejecutar, preparar, soportada, validar } from './ejecutores.js';
 import { GuiaPrimeraVenta } from './guia.js';
 import { getTool } from './tools.js';
 
-export const HERRAMIENTAS_ACTIVAS = ['agregar_producto', 'registrar_venta', 'anotar_fiado', 'ventas_de_hoy'];
+export const HERRAMIENTAS_ACTIVAS = ['agregar_producto', 'registrar_venta', 'registrar_gasto', 'anotar_fiado', 'ventas_de_hoy'];
 // Muse Ember razona antes de responder y ese razonamiento sale del mismo
 // max_tokens: con 300 gastó 298 en razonar y cortó sin tool_calls (corrida 086,
 // 2026-11-27; medido: ~570 de razonamiento + ~125 de respuesta). El techo entra
@@ -35,6 +35,7 @@ export const SYSTEM_PROMPT = [
   'Respondé siempre en español neutro, corto y claro, como se le habla al dueño de una pulpería. Una o dos frases.',
   'Si el dueño pide algo que una herramienta resuelve, llamá a esa herramienta con los datos que dijo. No inventes datos.',
   'Los precios y montos son en córdobas (C$). Si en una venta no dice la forma de pago, usá efectivo.',
+  'Un gasto es plata que salió del negocio (luz, hielo, transporte): necesita el concepto y el monto. Un fiado es una venta al crédito: necesita el cliente y qué producto se llevó y cuánto.',
   'Si falta un dato obligatorio, pedilo en una sola pregunta corta. Si pide algo que no podés hacer, decilo.',
 ].join('\n');
 
@@ -254,7 +255,9 @@ export class Asistente {
     try {
       if (nombre === 'agregar_producto') return await this._proponerAltaDictada(args);
       if (herramienta.requiresConfirmation) {
-        const limpio = validar(nombre, args);
+        // Lo que se propone ya trae lo leído de Nortex (efectivo en caja;
+        // cliente, precios y deuda del fiado): eso es lo que el «sí» confirma.
+        const limpio = await preparar(nombre, args, this.nortex);
         this.pendiente = { nombre, args: limpio };
         return { texto: describirAccion(nombre, limpio), pendiente: { nombre, args: limpio } };
       }

@@ -4,6 +4,8 @@
 
 > **Estado (2026-11-24):** la ruta de escritura contra el tenant Demo (API de Nortex con la sesión del Demo) **corrió de verdad**: alta de 9 productos desde la factura sintética, 1 por texto dictado y una primera venta guiada, todo releído por ID. **La lectura con el modelo sigue BLOQUEADA**: no hay llave de la Meta Model API, así que en esa corrida la foto y la frase las «leyó» un guion fijo (`--modelo-guion`), no Muse Ember. **Todavía no se hizo ninguna llamada viva a Ember.**
 
+> **Estado (2026-11-27, trabajo 087):** el arco completo corrió de verdad contra el tenant Demo con Muse Ember (`muse-ember-1.0`): alta → venta → **gasto** → **fiado** → **resumen completo del día**, cada efecto releído por la API y el resumen cuadrado número por número contra los registros del día. El gasto y el fiado usan las rutas reales de Nortex (ver «Gasto, fiado y resumen completo»). La nota de arriba queda como historia.
+
 ## Qué es trabajo previo y qué es trabajo nuevo
 
 El evento exige «new work only». Por eso se separa con claridad:
@@ -37,10 +39,10 @@ Muse Ember cuesta **US$0,10 por millón de tokens de entrada** y **US$0,50 por m
 | `src/mcp-client.js` | Cliente JSON-RPC para el MCP público de Nortex. |
 | `src/tools.js` | Esquemas de las herramientas del asistente (sin ejecutores). |
 | `src/asistente.js` | El asistente: frase del dueño → Ember con herramientas → confirmación → ejecutor. |
-| `src/ejecutores.js` | Ejecutores de `agregar_producto`, `registrar_venta`, `anotar_fiado` y `ventas_de_hoy`, con relectura. |
+| `src/ejecutores.js` | Ejecutores de `agregar_producto`, `registrar_venta`, `registrar_gasto`, `anotar_fiado` y `ventas_de_hoy` (resumen completo), con preparación de solo lectura y relectura. |
 | `src/nortex-demo.js` | Contrato del puerto de Nortex y candado de tenant Demo (nombre + ID opcional). |
 | `src/demo-sesion.js` | Un login con la cuenta ACTIVA del Demo; la credencial vive fuera del repo (archivo 600). |
-| `src/nortex-api.js` | Adaptador HTTP real del puerto: productos, relectura por ID, caja, venta y reporte del día. |
+| `src/nortex-api.js` | Adaptador HTTP real del puerto: productos, relectura por ID, caja, venta (contado y crédito), gasto, clientes y el día completo. |
 | `src/alta-productos.js` | Alta con IA: foto de factura → Ember → propuesta → «sí» → alta en lote con relectura. |
 | `src/guia.js` | «El asistente enseña»: primera venta guiada en 3 pasos y resumen del día, sin llamar al modelo. |
 | `scripts/corrida-alta-demo.mjs` | Corrida de aceptación contra el Demo (evidencia JSON fuera del repo). |
@@ -107,10 +109,23 @@ const { response, usage } = await ember.chat({
 | `productos_top` | lectura | no | — |
 | `agregar_producto` | acción | **sí** | solo Demo |
 | `registrar_venta` | acción | **sí** | solo Demo |
+| `registrar_gasto` | acción | **sí** | solo Demo |
 | `anotar_fiado` | acción | **sí** | solo Demo |
 | `configurar_negocio_alta` | acción | **sí** | solo Demo |
 
-Tienen ejecutor `ventas_de_hoy`, `agregar_producto`, `registrar_venta` y `anotar_fiado` (`src/ejecutores.js`); las otras tres siguen siendo solo esquemas.
+Tienen ejecutor `ventas_de_hoy`, `agregar_producto`, `registrar_venta`, `registrar_gasto` y `anotar_fiado` (`src/ejecutores.js`); las otras tres siguen siendo solo esquemas.
+
+## Gasto, fiado y resumen completo (087)
+
+Las tres piezas usan la API real de Nortex con la sesión del Demo; nada se simula ni se guarda local.
+
+| Pieza | Ruta real | Qué se confirma y qué se relee |
+| --- | --- | --- |
+| `registrar_gasto` | `POST /api/cash-movements` `{ type: 'OUT', amount, currency: 'NIO', category: 'GASTO_OPERATIVO', description }` (la misma del POS: Nortex crea el gasto y el asiento) | Antes: `GET /api/cash-movements/balance` — caja abierta a nombre del usuario y efectivo que alcance. Después: el movimiento por ID en `GET /api/cash-movements` (tipo, categoría, moneda, monto, concepto, no anulado, enlazado a su gasto) y la caja bajó exactamente el monto. |
+| `anotar_fiado` | `POST /api/sales` `{ items, paymentMethod: 'CREDIT', customerId }`, con las líneas fijadas por proforma (`POST /api/quotations`) como la venta de contado | Al proponer: cliente por nombre exacto (`GET /api/customers?search=`; tiene que existir, ser único y no estar bloqueado), precios, total, deuda de hoy y crédito disponible. Con el «sí»: si la deuda o el precio cambiaron, no escribe. Después: la venta por ID (`GET /api/sales/search`: `CREDIT`, `CREDIT_PENDING`, cliente, total, saldo = total, líneas) y la deuda del cliente subió exactamente el total. |
+| `ventas_de_hoy` (resumen completo) | `GET /api/reports/sales`, `/api/reports/sales/transactions` (todas las páginas), `/api/reports/expenses`, `/api/cash-movements`, `/api/cash-movements/balance`, `/api/credits/debtors` | Cada agregado de Nortex se cuadra contra sus registros: ventas una por una, fiado = ventas `CREDIT` del día, gastos de caja = movimientos `GASTO_OPERATIVO` (una anulación de hoy resta). Si algo no cuadra o falta un número, no hay resumen (`VerificacionFallida`). |
+
+Límites conocidos: el fiado es siempre de **productos** a un **cliente que ya existe** con límite de crédito (el asistente no crea clientes ni fía un monto suelto: Nortex no tiene esa operación). El gasto sale siempre del **efectivo de la caja** en córdobas. Los gastos de otros rubros que informa Nortex (nómina, compras) se dicen aparte, como total de Nortex, sin revisión registro por registro. Los movimientos de gasto se leen del turno de caja abierto: un gasto de hoy hecho en un turno ya cerrado haría que el resumen no cuadre y se niegue. Una escritura que Nortex no contesta (5xx o red caída) no se reintenta: el asistente avisa que no sabe si quedó (`EscrituraSinConfirmar`).
 
 ## Cómo correr los tests
 
@@ -158,6 +173,6 @@ Sin `META_MODEL_API_KEY` la corrida se niega (`BLOCKED`, código 3). Con `--mode
 
 ## Lo que todavía NO hace
 
-- Ninguna llamada viva a Muse Ember (pendiente: llave y Paso 0). La lectura real de la foto y de la frase está sin probar.
+- La lectura real de la foto de una factura con Muse Ember está sin probar (las frases dictadas sí corrieron en vivo).
 - Voz como audio: hoy entra texto (el dictado del teléfono); no hay transcripción propia.
-- Fiados contra el Demo, resumen de la mañana y memoria por negocio.
+- Abonos a un fiado, alta de clientes, fiado de un monto suelto sin producto, resumen de la mañana y memoria por negocio.

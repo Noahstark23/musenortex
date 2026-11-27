@@ -48,7 +48,7 @@ function action(name, description, parameters) {
 
 export const TOOLS = Object.freeze([
   // ── Lecturas ────────────────────────────────────────────────────────────
-  read('ventas_de_hoy', 'Consulta las ventas del día del negocio: total vendido, cantidad de ventas y desglose por forma de pago.', {
+  read('ventas_de_hoy', 'Resumen completo del día del negocio: cuánto vendió y en cuántas ventas, los gastos, el fiado (ventas al crédito y cuánto le deben) y el efectivo que hay en caja. Usala para «cuánto vendí», «cómo me fue hoy» o «dame el resumen del día».', {
     type: 'object',
     properties: {
       incluir_detalle: {
@@ -122,21 +122,41 @@ export const TOOLS = Object.freeze([
     },
   ),
   action(
-    'anotar_fiado',
-    'Anota un fiado (venta al crédito) en la cuenta por cobrar de un cliente. Requiere que el dueño confirme antes de ejecutarse.',
+    'registrar_gasto',
+    'Registra un gasto del negocio pagado con el efectivo de la caja (luz, agua, hielo, transporte, bolsas…). No es para pagarle a un proveedor una factura de compra. Requiere que el dueño confirme antes de ejecutarse.',
     {
       type: 'object',
       properties: {
-        cliente: { type: 'string', description: 'Nombre del cliente que se lleva el fiado.' },
-        monto: { type: 'number', exclusiveMinimum: 0, description: 'Monto fiado en córdobas.' },
-        concepto: { type: 'string', description: 'Qué se llevó o por qué concepto.' },
-        fecha_pago_prometida: {
-          type: 'string',
-          format: 'date',
-          description: 'Fecha en que el cliente prometió pagar (AAAA-MM-DD), si la dijo.',
+        concepto: { type: 'string', description: 'En qué se gastó, con las palabras del dueño.' },
+        monto: { type: 'number', exclusiveMinimum: 0, description: 'Monto del gasto en córdobas.' },
+      },
+      required: ['concepto', 'monto'],
+      additionalProperties: false,
+    },
+  ),
+  action(
+    'anotar_fiado',
+    'Anota un fiado: una venta al crédito de productos del inventario a un cliente que ya existe en Nortex. El monto lo pone Nortex con el precio de cada producto; se suma a la deuda del cliente. Requiere que el dueño confirme antes de ejecutarse.',
+    {
+      type: 'object',
+      properties: {
+        cliente: { type: 'string', description: 'Nombre del cliente que se lleva el fiado, tal como lo dijo el dueño.' },
+        items: {
+          type: 'array',
+          minItems: 1,
+          description: 'Productos que se llevó fiados.',
+          items: {
+            type: 'object',
+            properties: {
+              producto: { type: 'string', description: 'Nombre del producto.' },
+              cantidad: { type: 'number', exclusiveMinimum: 0, description: 'Cantidad que se llevó.' },
+            },
+            required: ['producto', 'cantidad'],
+            additionalProperties: false,
+          },
         },
       },
-      required: ['cliente', 'monto'],
+      required: ['cliente', 'items'],
       additionalProperties: false,
     },
   ),

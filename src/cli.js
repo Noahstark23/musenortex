@@ -29,8 +29,13 @@ const METODOS = [
   'registrarVenta',
   'resumenDelDia',
   'ventasDeHoy',
-  'anotarFiado',
-  'leerFiado',
+  'buscarCliente',
+  'leerCliente',
+  'leerVenta',
+  'saldoCaja',
+  'registrarGasto',
+  'leerGasto',
+  'diaCompleto',
   'leerAuditoria',
 ];
 

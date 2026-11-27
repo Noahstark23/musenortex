@@ -2,1181 +2,1409 @@ TAP version 13
 # Subtest: alta por foto: propuesta -> un «sí» -> 9 productos creados y releídos por ID -> arranca la guía
 ok 1 - alta por foto: propuesta -> un «sí» -> 9 productos creados y releídos por ID -> arranca la guía
   ---
-  duration_ms: 43.927875
+  duration_ms: 36.017583
   type: 'test'
   ...
 # Subtest: alta por foto: lo que no trae precio de venta NO se agrega y se pregunta
 ok 2 - alta por foto: lo que no trae precio de venta NO se agrega y se pregunta
   ---
-  duration_ms: 3.641125
+  duration_ms: 7.640792
   type: 'test'
   ...
 # Subtest: alta por foto: el modelo NO pone precio de venta a partir del costo (prepararPropuesta)
 ok 3 - alta por foto: el modelo NO pone precio de venta a partir del costo (prepararPropuesta)
   ---
-  duration_ms: 0.458209
+  duration_ms: 0.154959
   type: 'test'
   ...
 # Subtest: alta por foto: un producto que ya existe se omite y los demás quedan
 ok 4 - alta por foto: un producto que ya existe se omite y los demás quedan
   ---
-  duration_ms: 4.891
+  duration_ms: 4.690375
   type: 'test'
   ...
 # Subtest: alta por foto: si el negocio conectado no es el Demo, no escribe NADA
 ok 5 - alta por foto: si el negocio conectado no es el Demo, no escribe NADA
   ---
-  duration_ms: 6.619
+  duration_ms: 6.089875
   type: 'test'
   ...
 # Subtest: alta por foto: con NORTEX_DEMO_TENANT_ID, un tenant con el mismo nombre pero otro ID no se toca
 ok 6 - alta por foto: con NORTEX_DEMO_TENANT_ID, un tenant con el mismo nombre pero otro ID no se toca
   ---
-  duration_ms: 4.40375
+  duration_ms: 3.24625
   type: 'test'
   ...
 # Subtest: alta por foto: «no» cancela sin escribir
 ok 7 - alta por foto: «no» cancela sin escribir
   ---
-  duration_ms: 3.73175
+  duration_ms: 5.39075
   type: 'test'
   ...
 # Subtest: leerFoto: formato no aceptado no llama al modelo
 ok 8 - leerFoto: formato no aceptado no llama al modelo
   ---
-  duration_ms: 0.34975
+  duration_ms: 1.028583
   type: 'test'
   ...
 # Subtest: alta por voz/texto dictado: «agregá 20 libras de arroz a 18 córdobas» -> aviso de parecidos -> sí -> guía
 ok 9 - alta por voz/texto dictado: «agregá 20 libras de arroz a 18 córdobas» -> aviso de parecidos -> sí -> guía
   ---
-  duration_ms: 1.84175
+  duration_ms: 2.45825
   type: 'test'
   ...
 # Subtest: guía: una segunda alta se suma a la lista de la guía en curso
 ok 10 - guía: una segunda alta se suma a la lista de la guía en curso
   ---
-  duration_ms: 5.973584
+  duration_ms: 5.547708
   type: 'test'
   ...
 # Subtest: guía: con la caja cerrada, primero enseña a abrirla
 ok 11 - guía: con la caja cerrada, primero enseña a abrirla
   ---
-  duration_ms: 0.736167
+  duration_ms: 0.627416
   type: 'test'
   ...
 # Subtest: guía: si pide más de lo que hay, no registra y vuelve a ofrecer
 ok 12 - guía: si pide más de lo que hay, no registra y vuelve a ofrecer
   ---
-  duration_ms: 0.183292
+  duration_ms: 0.165458
   type: 'test'
   ...
 # Subtest: guía: «salir» la pausa; «primera venta» la retoma
 ok 13 - guía: «salir» la pausa; «primera venta» la retoma
   ---
-  duration_ms: 5.053583
+  duration_ms: 4.070416
   type: 'test'
   ...
 # Subtest: guía: el resumen del día es el de Nortex, no una cuenta del asistente
 ok 14 - guía: el resumen del día es el de Nortex, no una cuenta del asistente
   ---
-  duration_ms: 0.771209
+  duration_ms: 0.372958
   type: 'test'
   ...
 # Subtest: guía: leerNumero entiende dígitos, «el 3», palabras y coma decimal
 ok 15 - guía: leerNumero entiende dígitos, «el 3», palabras y coma decimal
   ---
-  duration_ms: 0.0655
+  duration_ms: 0.048792
+  type: 'test'
+  ...
+# Subtest: 087 herramientas: el gasto existe como acción con confirmación y va entre las activas
+ok 16 - 087 herramientas: el gasto existe como acción con confirmación y va entre las activas
+  ---
+  duration_ms: 2.014958
+  type: 'test'
+  ...
+# Subtest: 087 gasto: propone con el efectivo de la caja, no escribe sin «sí» y guarda exactamente lo confirmado
+ok 17 - 087 gasto: propone con el efectivo de la caja, no escribe sin «sí» y guarda exactamente lo confirmado
+  ---
+  duration_ms: 35.650125
+  type: 'test'
+  ...
+# Subtest: 087 gasto: un «sí» repetido no registra el gasto dos veces
+ok 18 - 087 gasto: un «sí» repetido no registra el gasto dos veces
+  ---
+  duration_ms: 4.972417
+  type: 'test'
+  ...
+# Subtest: 087 gasto: «sí, pero …» y «no» no escriben nada
+ok 19 - 087 gasto: «sí, pero …» y «no» no escriben nada
+  ---
+  duration_ms: 4.669042
+  type: 'test'
+  ...
+# Subtest: 087 gasto: monto inválido (cero, negativo, texto, tres decimales, sin monto) no propone ni escribe
+ok 20 - 087 gasto: monto inválido (cero, negativo, texto, tres decimales, sin monto) no propone ni escribe
+  ---
+  duration_ms: 16.899791
+  type: 'test'
+  ...
+# Subtest: 087 gasto: sin concepto no propone ni escribe
+ok 21 - 087 gasto: sin concepto no propone ni escribe
+  ---
+  duration_ms: 5.450792
+  type: 'test'
+  ...
+# Subtest: 087 gasto: sin respaldo en caja no hay escritura (cerrada, ajena, no alcanza, saldo sin informar)
+ok 22 - 087 gasto: sin respaldo en caja no hay escritura (cerrada, ajena, no alcanza, saldo sin informar)
+  ---
+  duration_ms: 4.152125
+  type: 'test'
+  ...
+# Subtest: 087 gasto: si la caja ya no alcanza al momento del «sí», no escribe
+ok 23 - 087 gasto: si la caja ya no alcanza al momento del «sí», no escribe
+  ---
+  duration_ms: 0.854166
+  type: 'test'
+  ...
+# Subtest: 087 gasto: ruta caída (503 o sin red) no dice «Listo», no reintenta y avisa que no sabe si quedó
+ok 24 - 087 gasto: ruta caída (503 o sin red) no dice «Listo», no reintenta y avisa que no sabe si quedó
+  ---
+  duration_ms: 1.864458
+  type: 'test'
+  ...
+# Subtest: 087 gasto: un rechazo de Nortex (4xx) sube tal cual y no se guarda nada
+ok 25 - 087 gasto: un rechazo de Nortex (4xx) sube tal cual y no se guarda nada
+  ---
+  duration_ms: 2.57625
+  type: 'test'
+  ...
+# Subtest: 087 gasto: la caída de la lectura previa (saldo de caja) tampoco deja escribir
+ok 26 - 087 gasto: la caída de la lectura previa (saldo de caja) tampoco deja escribir
+  ---
+  duration_ms: 1.941208
+  type: 'test'
+  ...
+# Subtest: 087 gasto: si lo releído no es lo confirmado (monto, concepto, sin Expense, anulado, ausente) lanza VerificacionFallida
+ok 27 - 087 gasto: si lo releído no es lo confirmado (monto, concepto, sin Expense, anulado, ausente) lanza VerificacionFallida
+  ---
+  duration_ms: 11.542542
+  type: 'test'
+  ...
+# Subtest: 087 gasto: si la caja no bajó por el monto del gasto, no dice «Listo»
+ok 28 - 087 gasto: si la caja no bajó por el monto del gasto, no dice «Listo»
+  ---
+  duration_ms: 1.403041
+  type: 'test'
+  ...
+# Subtest: 087 gasto: candado Demo — un tenant que no es el Demo no recibe el gasto
+ok 29 - 087 gasto: candado Demo — un tenant que no es el Demo no recibe el gasto
+  ---
+  duration_ms: 0.403542
+  type: 'test'
+  ...
+# Subtest: 087 fiado: propone con precio, total y deuda leídos de Nortex; con el «sí» guarda una venta CREDIT de ese cliente
+ok 30 - 087 fiado: propone con precio, total y deuda leídos de Nortex; con el «sí» guarda una venta CREDIT de ese cliente
+  ---
+  duration_ms: 2.9095
+  type: 'test'
+  ...
+# Subtest: 087 fiado: cliente inexistente — no propone, no cotiza, no escribe
+ok 31 - 087 fiado: cliente inexistente — no propone, no cotiza, no escribe
+  ---
+  duration_ms: 1.363583
+  type: 'test'
+  ...
+# Subtest: 087 fiado: un nombre parecido no alcanza (búsqueda exacta), dos iguales es ambiguo, bloqueado no fía
+ok 32 - 087 fiado: un nombre parecido no alcanza (búsqueda exacta), dos iguales es ambiguo, bloqueado no fía
+  ---
+  duration_ms: 5.277334
+  type: 'test'
+  ...
+# Subtest: 087 fiado: sin crédito disponible no fía (límite cero o que no alcanza)
+ok 33 - 087 fiado: sin crédito disponible no fía (límite cero o que no alcanza)
+  ---
+  duration_ms: 1.740166
+  type: 'test'
+  ...
+# Subtest: 087 fiado: monto/cantidad inválidos o sin producto no proponen ni escriben
+ok 34 - 087 fiado: monto/cantidad inválidos o sin producto no proponen ni escriben
+  ---
+  duration_ms: 3.949291
+  type: 'test'
+  ...
+# Subtest: 087 fiado: producto inexistente o sin existencia suficiente no fía
+ok 35 - 087 fiado: producto inexistente o sin existencia suficiente no fía
+  ---
+  duration_ms: 1.84675
+  type: 'test'
+  ...
+# Subtest: 087 fiado: si la deuda o el precio cambian entre la propuesta y el «sí», no escribe y lo dice
+ok 36 - 087 fiado: si la deuda o el precio cambian entre la propuesta y el «sí», no escribe y lo dice
+  ---
+  duration_ms: 1.931042
+  type: 'test'
+  ...
+# Subtest: 087 fiado: ruta caída al guardar (503 o sin red) no dice «Listo» ni reintenta
+ok 37 - 087 fiado: ruta caída al guardar (503 o sin red) no dice «Listo» ni reintenta
+  ---
+  duration_ms: 2.115208
+  type: 'test'
+  ...
+# Subtest: 087 fiado: ruta caída al leer el cliente no deja proponer; un rechazo de Nortex (402) no se disfraza
+ok 38 - 087 fiado: ruta caída al leer el cliente no deja proponer; un rechazo de Nortex (402) no se disfraza
+  ---
+  duration_ms: 1.457375
+  type: 'test'
+  ...
+# Subtest: 087 fiado: si la venta releída no es el fiado confirmado, lanza VerificacionFallida
+ok 39 - 087 fiado: si la venta releída no es el fiado confirmado, lanza VerificacionFallida
+  ---
+  duration_ms: 10.927583
+  type: 'test'
+  ...
+# Subtest: 087 fiado: si la deuda del cliente no subió por el fiado, no dice «Listo»
+ok 40 - 087 fiado: si la deuda del cliente no subió por el fiado, no dice «Listo»
+  ---
+  duration_ms: 1.550584
+  type: 'test'
+  ...
+# Subtest: 087 fiado: candado Demo y adaptador — otro tenant no recibe nada; «credito» sin cliente no sale a la red
+ok 41 - 087 fiado: candado Demo y adaptador — otro tenant no recibe nada; «credito» sin cliente no sale a la red
+  ---
+  duration_ms: 0.496292
+  type: 'test'
+  ...
+# Subtest: 087 fiado: preparar() solo lee
+ok 42 - 087 fiado: preparar() solo lee
+  ---
+  duration_ms: 0.317083
+  type: 'test'
+  ...
+# Subtest: 087 resumen: trae ventas, gastos, fiado y caja de Nortex, y cuadra contra los registros (incluidos los efectos recién hechos)
+ok 43 - 087 resumen: trae ventas, gastos, fiado y caja de Nortex, y cuadra contra los registros (incluidos los efectos recién hechos)
+  ---
+  duration_ms: 3.372833
+  type: 'test'
+  ...
+# Subtest: 087 resumen: día sin movimientos — todo en cero, dicho como «ninguno», no como error
+ok 44 - 087 resumen: día sin movimientos — todo en cero, dicho como «ninguno», no como error
+  ---
+  duration_ms: 0.275167
+  type: 'test'
+  ...
+# Subtest: 087 resumen: lee todas las páginas de ventas del día antes de cuadrar
+ok 45 - 087 resumen: lee todas las páginas de ventas del día antes de cuadrar
+  ---
+  duration_ms: 0.7405
+  type: 'test'
+  ...
+# Subtest: 087 resumen: un gasto anulado hoy resta, igual que en el reporte de Nortex, y sigue cuadrando
+ok 46 - 087 resumen: un gasto anulado hoy resta, igual que en el reporte de Nortex, y sigue cuadrando
+  ---
+  duration_ms: 0.520584
+  type: 'test'
+  ...
+# Subtest: 087 resumen: los gastos de otros rubros (nómina, compras) se dicen aparte como total de Nortex, sin darlos por verificados
+ok 47 - 087 resumen: los gastos de otros rubros (nómina, compras) se dicen aparte como total de Nortex, sin darlos por verificados
+  ---
+  duration_ms: 0.499042
+  type: 'test'
+  ...
+# Subtest: 087 resumen: si un agregado no cuadra con sus registros, no hay resumen (ventas, gastos, fiado)
+ok 48 - 087 resumen: si un agregado no cuadra con sus registros, no hay resumen (ventas, gastos, fiado)
+  ---
+  duration_ms: 3.172417
+  type: 'test'
+  ...
+# Subtest: 087 resumen: un número que falta no se inventa (total, gastos, saldo de caja, monto de una venta o de una deuda)
+ok 49 - 087 resumen: un número que falta no se inventa (total, gastos, saldo de caja, monto de una venta o de una deuda)
+  ---
+  duration_ms: 1.290042
+  type: 'test'
+  ...
+# Subtest: 087 resumen: ruta caída en cualquiera de sus lecturas — no hay resumen a medias
+ok 50 - 087 resumen: ruta caída en cualquiera de sus lecturas — no hay resumen a medias
+  ---
+  duration_ms: 3.866292
+  type: 'test'
+  ...
+# Subtest: 087 resumen: con la caja cerrada lo dice y no inventa efectivo
+ok 51 - 087 resumen: con la caja cerrada lo dice y no inventa efectivo
+  ---
+  duration_ms: 0.242542
+  type: 'test'
+  ...
+# Subtest: 087 arco: alta → venta → gasto → fiado → resumen, cada escritura con su «sí», y el resumen refleja los cuatro efectos
+ok 52 - 087 arco: alta → venta → gasto → fiado → resumen, cada escritura con su «sí», y el resumen refleja los cuatro efectos
+  ---
+  duration_ms: 3.544625
   type: 'test'
   ...
 # Subtest: asistente: los cuatro comandos de punta a punta, con «sí» antes de cada escritura
-ok 16 - asistente: los cuatro comandos de punta a punta, con «sí» antes de cada escritura
+ok 53 - asistente: los cuatro comandos de punta a punta, con «sí» antes de cada escritura
   ---
-  duration_ms: 40.908542
+  duration_ms: 32.769583
   type: 'test'
   ...
-# Subtest: asistente: cada llamada manda solo las 4 herramientas activas y un max_tokens acotado
-ok 17 - asistente: cada llamada manda solo las 4 herramientas activas y un max_tokens acotado
+# Subtest: asistente: cada llamada manda solo las herramientas activas y un max_tokens acotado
+ok 54 - asistente: cada llamada manda solo las herramientas activas y un max_tokens acotado
   ---
-  duration_ms: 1.1385
+  duration_ms: 1.016458
   type: 'test'
   ...
 # Subtest: asistente: «no» cancela y otra frase descarta la acción pendiente, sin escribir
-ok 18 - asistente: «no» cancela y otra frase descarta la acción pendiente, sin escribir
+ok 55 - asistente: «no» cancela y otra frase descarta la acción pendiente, sin escribir
   ---
-  duration_ms: 7.849875
+  duration_ms: 4.276083
   type: 'test'
   ...
 # Subtest: asistente: sin llamada a herramienta devuelve el texto del modelo
-ok 19 - asistente: sin llamada a herramienta devuelve el texto del modelo
+ok 56 - asistente: sin llamada a herramienta devuelve el texto del modelo
   ---
-  duration_ms: 2.55175
+  duration_ms: 1.000625
   type: 'test'
   ...
 # Subtest: asistente: argumentos inválidos o herramienta fuera de la lista no escriben nada
-ok 20 - asistente: argumentos inválidos o herramienta fuera de la lista no escriben nada
+ok 57 - asistente: argumentos inválidos o herramienta fuera de la lista no escriben nada
   ---
-  duration_ms: 4.248084
+  duration_ms: 3.318041
   type: 'test'
   ...
 # Subtest: asistente: al llegar al corte se detiene, lo dice y no llama al modelo
-ok 21 - asistente: al llegar al corte se detiene, lo dice y no llama al modelo
+ok 58 - asistente: al llegar al corte se detiene, lo dice y no llama al modelo
   ---
-  duration_ms: 2.528166
+  duration_ms: 2.699125
   type: 'test'
   ...
 # Subtest: asistente: un rechazo de la API por facturación sube con el error exacto y no se asienta gasto
-ok 22 - asistente: un rechazo de la API por facturación sube con el error exacto y no se asienta gasto
+ok 59 - asistente: un rechazo de la API por facturación sube con el error exacto y no se asienta gasto
   ---
-  duration_ms: 1.40425
+  duration_ms: 1.245
   type: 'test'
   ...
 # Subtest: registro de gasto: el resumen legible sale de la traza y cuadra con ella
-ok 23 - registro de gasto: el resumen legible sale de la traza y cuadra con ella
+ok 60 - registro de gasto: el resumen legible sale de la traza y cuadra con ella
   ---
-  duration_ms: 2.644042
+  duration_ms: 5.560666
   type: 'test'
   ...
 # Subtest: registro de gasto: sin llamadas lo dice; en el tope marca el corte
-ok 24 - registro de gasto: sin llamadas lo dice; en el tope marca el corte
+ok 61 - registro de gasto: sin llamadas lo dice; en el tope marca el corte
   ---
-  duration_ms: 0.144083
+  duration_ms: 0.160834
   type: 'test'
   ...
 # Subtest: costo: 1.000.000 de tokens de entrada = US$0,10 exactos
-ok 25 - costo: 1.000.000 de tokens de entrada = US$0,10 exactos
+ok 62 - costo: 1.000.000 de tokens de entrada = US$0,10 exactos
   ---
-  duration_ms: 0.464208
+  duration_ms: 0.790292
   type: 'test'
   ...
 # Subtest: costo: 1.000.000 de tokens de salida = US$0,50 exactos
-ok 26 - costo: 1.000.000 de tokens de salida = US$0,50 exactos
+ok 63 - costo: 1.000.000 de tokens de salida = US$0,50 exactos
   ---
-  duration_ms: 0.100875
+  duration_ms: 0.109834
   type: 'test'
   ...
 # Subtest: costo: mezcla entrada/salida
-ok 27 - costo: mezcla entrada/salida
+ok 64 - costo: mezcla entrada/salida
   ---
-  duration_ms: 0.046833
+  duration_ms: 0.907042
   type: 'test'
   ...
 # Subtest: costo: gastar el tope entero equivale a 80 M de tokens de entrada
-ok 28 - costo: gastar el tope entero equivale a 80 M de tokens de entrada
+ok 65 - costo: gastar el tope entero equivale a 80 M de tokens de entrada
   ---
-  duration_ms: 0.035291
+  duration_ms: 0.296125
   type: 'test'
   ...
 # Subtest: costo: rechaza conteos de tokens inválidos
-ok 29 - costo: rechaza conteos de tokens inválidos
+ok 66 - costo: rechaza conteos de tokens inválidos
   ---
-  duration_ms: 0.224459
+  duration_ms: 1.686917
   type: 'test'
   ...
 # Subtest: tope: default US$8,00 y override por env EMBER_BUDGET_CAP_USD
-ok 30 - tope: default US$8,00 y override por env EMBER_BUDGET_CAP_USD
+ok 67 - tope: default US$8,00 y override por env EMBER_BUDGET_CAP_USD
   ---
-  duration_ms: 0.061959
+  duration_ms: 0.103583
   type: 'test'
   ...
 # Subtest: tope: un valor inválido lanza error en vez de quedar sin tope
-ok 31 - tope: un valor inválido lanza error en vez de quedar sin tope
+ok 68 - tope: un valor inválido lanza error en vez de quedar sin tope
   ---
-  duration_ms: 0.092625
+  duration_ms: 0.429459
   type: 'test'
   ...
 # Subtest: traza: agrega líneas JSON válidas con todos los campos
-ok 32 - traza: agrega líneas JSON válidas con todos los campos
+ok 69 - traza: agrega líneas JSON válidas con todos los campos
   ---
-  duration_ms: 3.431292
+  duration_ms: 5.451542
   type: 'test'
   ...
 # Subtest: traza: total_usd acumula llamada a llamada
-ok 33 - traza: total_usd acumula llamada a llamada
+ok 70 - traza: total_usd acumula llamada a llamada
   ---
-  duration_ms: 4.595875
+  duration_ms: 2.277417
   type: 'test'
   ...
 # Subtest: traza: el total persiste — releer desde disco reproduce el acumulado
-ok 34 - traza: el total persiste — releer desde disco reproduce el acumulado
+ok 71 - traza: el total persiste — releer desde disco reproduce el acumulado
   ---
-  duration_ms: 2.790708
+  duration_ms: 4.2665
   type: 'test'
   ...
 # Subtest: traza: sin archivo, el acumulado es 0
-ok 35 - traza: sin archivo, el acumulado es 0
+ok 72 - traza: sin archivo, el acumulado es 0
   ---
-  duration_ms: 0.581834
+  duration_ms: 0.420125
   type: 'test'
   ...
 # Subtest: traza: una línea corrupta bloquea (falla cerrado) en vez de subcontar
-ok 36 - traza: una línea corrupta bloquea (falla cerrado) en vez de subcontar
+ok 73 - traza: una línea corrupta bloquea (falla cerrado) en vez de subcontar
   ---
-  duration_ms: 1.775917
+  duration_ms: 2.324584
   type: 'test'
   ...
 # Subtest: traza: una línea sin cost_usd numérico también bloquea
-ok 37 - traza: una línea sin cost_usd numérico también bloquea
+ok 74 - traza: una línea sin cost_usd numérico también bloquea
   ---
-  duration_ms: 2.360833
+  duration_ms: 2.321625
   type: 'test'
   ...
 # Subtest: tope: assertWithinBudget deja pasar por debajo y corta en ≥ tope
-ok 38 - tope: assertWithinBudget deja pasar por debajo y corta en ≥ tope
+ok 75 - tope: assertWithinBudget deja pasar por debajo y corta en ≥ tope
   ---
-  duration_ms: 2.586542
+  duration_ms: 4.269958
   type: 'test'
   ...
 # Subtest: cli: «foto <ruta>» -> «sí» crea los productos en Nortex por la API del Demo; la guía registra la venta
-ok 39 - cli: «foto <ruta>» -> «sí» crea los productos en Nortex por la API del Demo; la guía registra la venta
+ok 76 - cli: «foto <ruta>» -> «sí» crea los productos en Nortex por la API del Demo; la guía registra la venta
   ---
-  duration_ms: 35.34275
+  duration_ms: 43.46775
   type: 'test'
   ...
 # Subtest: cli: si el negocio conectado no es el Demo -> BLOCKED (2) y ningún POST
-ok 40 - cli: si el negocio conectado no es el Demo -> BLOCKED (2) y ningún POST
+ok 77 - cli: si el negocio conectado no es el Demo -> BLOCKED (2) y ningún POST
   ---
-  duration_ms: 7.573708
+  duration_ms: 7.5285
   type: 'test'
   ...
 # Subtest: cli: login rechazado -> BLOCKED (2), sin reintentar y sin mostrar la clave
-ok 41 - cli: login rechazado -> BLOCKED (2), sin reintentar y sin mostrar la clave
+ok 78 - cli: login rechazado -> BLOCKED (2), sin reintentar y sin mostrar la clave
   ---
-  duration_ms: 7.363916
+  duration_ms: 6.579041
   type: 'test'
   ...
 # Subtest: cli: formato de foto no aceptado no llama al modelo
-ok 42 - cli: formato de foto no aceptado no llama al modelo
+ok 79 - cli: formato de foto no aceptado no llama al modelo
   ---
-  duration_ms: 0.778959
+  duration_ms: 1.41825
   type: 'test'
   ...
 # Subtest: 086 D1: el modelo por defecto es un ID que el proveedor lista (muse-ember-1.0)
-ok 43 - 086 D1: el modelo por defecto es un ID que el proveedor lista (muse-ember-1.0)
+ok 80 - 086 D1: el modelo por defecto es un ID que el proveedor lista (muse-ember-1.0)
   ---
-  duration_ms: 0.409584
+  duration_ms: 0.340917
   type: 'test'
   ...
 # Subtest: 086 D2: el techo de salida deja lugar al razonamiento del modelo y la frase llega a propuesta
-ok 44 - 086 D2: el techo de salida deja lugar al razonamiento del modelo y la frase llega a propuesta
+ok 81 - 086 D2: el techo de salida deja lugar al razonamiento del modelo y la frase llega a propuesta
   ---
-  duration_ms: 29.567959
+  duration_ms: 35.331292
   type: 'test'
   ...
 # Subtest: corrida: todo coincide -> COMPLETA, con IDs, venta y auditoría
-ok 45 - corrida: todo coincide -> COMPLETA, con IDs, venta y auditoría
+ok 82 - corrida: todo coincide -> COMPLETA, con IDs, venta y auditoría
   ---
-  duration_ms: 42.848584
+  duration_ms: 34.886958
   type: 'test'
   ...
 # Subtest: corrida: con la caja cerrada, la abre con «sí» y exige SHIFT_OPENED en la auditoría
-ok 46 - corrida: con la caja cerrada, la abre con «sí» y exige SHIFT_OPENED en la auditoría
+ok 83 - corrida: con la caja cerrada, la abre con «sí» y exige SHIFT_OPENED en la auditoría
   ---
-  duration_ms: 9.726584
+  duration_ms: 8.754542
   type: 'test'
   ...
 # Subtest: corrida: existencia releída 11 donde la factura dice 12 -> FALLIDA (no COMPLETA)
-ok 47 - corrida: existencia releída 11 donde la factura dice 12 -> FALLIDA (no COMPLETA)
+ok 84 - corrida: existencia releída 11 donde la factura dice 12 -> FALLIDA (no COMPLETA)
   ---
-  duration_ms: 5.43875
+  duration_ms: 5.882542
   type: 'test'
   ...
 # Subtest: corrida: si Nortex no asentó la venta en la auditoría -> FALLIDA
-ok 48 - corrida: si Nortex no asentó la venta en la auditoría -> FALLIDA
+ok 85 - corrida: si Nortex no asentó la venta en la auditoría -> FALLIDA
   ---
-  duration_ms: 4.96325
+  duration_ms: 7.04675
   type: 'test'
   ...
 # Subtest: corrida: si la venta no baja el stock, la guía no la da por hecha -> INTERRUMPIDA
-ok 49 - corrida: si la venta no baja el stock, la guía no la da por hecha -> INTERRUMPIDA
+ok 86 - corrida: si la venta no baja el stock, la guía no la da por hecha -> INTERRUMPIDA
   ---
-  duration_ms: 4.584208
+  duration_ms: 5.612833
   type: 'test'
   ...
 # Subtest: aceptacion: chequeos puros
-ok 50 - aceptacion: chequeos puros
+ok 87 - aceptacion: chequeos puros
   ---
-  duration_ms: 0.184708
+  duration_ms: 0.1875
   type: 'test'
   ...
 # Subtest: X1 alta: unidad confirmada que falta en la relectura (null) -> VerificacionFallida, no «Listo»
-ok 51 - X1 alta: unidad confirmada que falta en la relectura (null) -> VerificacionFallida, no «Listo»
+ok 88 - X1 alta: unidad confirmada que falta en la relectura (null) -> VerificacionFallida, no «Listo»
   ---
-  duration_ms: 1.050292
+  duration_ms: 1.29725
   type: 'test'
   ...
 # Subtest: X2 guía: la unidad desaparece antes del «sí» (null) -> no cobra ni descuenta, y lo dice
-ok 52 - X2 guía: la unidad desaparece antes del «sí» (null) -> no cobra ni descuenta, y lo dice
+ok 89 - X2 guía: la unidad desaparece antes del «sí» (null) -> no cobra ni descuenta, y lo dice
   ---
-  duration_ms: 10.411875
+  duration_ms: 10.19125
   type: 'test'
   ...
 # Subtest: X3 ejecutor: venta con unidad confirmada «libra» y Nortex sin unidad (null) -> no escribe
-ok 53 - X3 ejecutor: venta con unidad confirmada «libra» y Nortex sin unidad (null) -> no escribe
+ok 90 - X3 ejecutor: venta con unidad confirmada «libra» y Nortex sin unidad (null) -> no escribe
   ---
-  duration_ms: 0.158792
+  duration_ms: 0.127583
   type: 'test'
   ...
 # Subtest: X1 alta: unidad confirmada que falta en la relectura (undefined) -> VerificacionFallida, no «Listo»
-ok 54 - X1 alta: unidad confirmada que falta en la relectura (undefined) -> VerificacionFallida, no «Listo»
+ok 91 - X1 alta: unidad confirmada que falta en la relectura (undefined) -> VerificacionFallida, no «Listo»
   ---
-  duration_ms: 0.093459
+  duration_ms: 0.086084
   type: 'test'
   ...
 # Subtest: X2 guía: la unidad desaparece antes del «sí» (undefined) -> no cobra ni descuenta, y lo dice
-ok 55 - X2 guía: la unidad desaparece antes del «sí» (undefined) -> no cobra ni descuenta, y lo dice
+ok 92 - X2 guía: la unidad desaparece antes del «sí» (undefined) -> no cobra ni descuenta, y lo dice
   ---
-  duration_ms: 0.492833
+  duration_ms: 3.914417
   type: 'test'
   ...
 # Subtest: X3 ejecutor: venta con unidad confirmada «libra» y Nortex sin unidad (undefined) -> no escribe
-ok 56 - X3 ejecutor: venta con unidad confirmada «libra» y Nortex sin unidad (undefined) -> no escribe
+ok 93 - X3 ejecutor: venta con unidad confirmada «libra» y Nortex sin unidad (undefined) -> no escribe
   ---
-  duration_ms: 0.0695
+  duration_ms: 0.263625
   type: 'test'
   ...
 # Subtest: X1 alta: unidad confirmada que falta en la relectura ("") -> VerificacionFallida, no «Listo»
-ok 57 - X1 alta: unidad confirmada que falta en la relectura ("") -> VerificacionFallida, no «Listo»
+ok 94 - X1 alta: unidad confirmada que falta en la relectura ("") -> VerificacionFallida, no «Listo»
   ---
-  duration_ms: 1.862125
+  duration_ms: 0.313959
   type: 'test'
   ...
 # Subtest: X2 guía: la unidad desaparece antes del «sí» ("") -> no cobra ni descuenta, y lo dice
-ok 58 - X2 guía: la unidad desaparece antes del «sí» ("") -> no cobra ni descuenta, y lo dice
+ok 95 - X2 guía: la unidad desaparece antes del «sí» ("") -> no cobra ni descuenta, y lo dice
   ---
-  duration_ms: 0.973666
+  duration_ms: 0.443584
   type: 'test'
   ...
 # Subtest: X3 ejecutor: venta con unidad confirmada «libra» y Nortex sin unidad ("") -> no escribe
-ok 59 - X3 ejecutor: venta con unidad confirmada «libra» y Nortex sin unidad ("") -> no escribe
+ok 96 - X3 ejecutor: venta con unidad confirmada «libra» y Nortex sin unidad ("") -> no escribe
   ---
-  duration_ms: 0.98475
+  duration_ms: 0.627666
   type: 'test'
   ...
 # Subtest: X control: producto sin unidad al proponer y sin unidad al «sí» se vende como se mostró
-ok 60 - X control: producto sin unidad al proponer y sin unidad al «sí» se vende como se mostró
+ok 97 - X control: producto sin unidad al proponer y sin unidad al «sí» se vende como se mostró
   ---
-  duration_ms: 2.613792
+  duration_ms: 2.398708
   type: 'test'
   ...
 # Subtest: X control: producto sin unidad al proponer que pasa a «libra» antes del «sí» no se cobra sin otra confirmación
-ok 61 - X control: producto sin unidad al proponer que pasa a «libra» antes del «sí» no se cobra sin otra confirmación
+ok 98 - X control: producto sin unidad al proponer que pasa a «libra» antes del «sí» no se cobra sin otra confirmación
   ---
-  duration_ms: 0.475625
+  duration_ms: 0.451459
   type: 'test'
   ...
 # Subtest: Y4: la relectura previa a vender no trae la existencia -> no escribe y dice el motivo
-ok 62 - Y4: la relectura previa a vender no trae la existencia -> no escribe y dice el motivo
+ok 99 - Y4: la relectura previa a vender no trae la existencia -> no escribe y dice el motivo
   ---
-  duration_ms: 20.794625
+  duration_ms: 14.295083
   type: 'test'
   ...
 # Subtest: Y4 por HTTP: Nortex devuelve existencia true en la relectura previa -> no escribe y dice el motivo
-ok 63 - Y4 por HTTP: Nortex devuelve existencia true en la relectura previa -> no escribe y dice el motivo
+ok 100 - Y4 por HTTP: Nortex devuelve existencia true en la relectura previa -> no escribe y dice el motivo
   ---
-  duration_ms: 1.131875
+  duration_ms: 1.138666
   type: 'test'
   ...
 # Subtest: Y4 por HTTP: Nortex devuelve existencia [10] en la relectura previa -> no escribe y dice el motivo
-ok 64 - Y4 por HTTP: Nortex devuelve existencia [10] en la relectura previa -> no escribe y dice el motivo
+ok 101 - Y4 por HTTP: Nortex devuelve existencia [10] en la relectura previa -> no escribe y dice el motivo
   ---
-  duration_ms: 0.370583
+  duration_ms: 0.37225
   type: 'test'
   ...
 # Subtest: Y4 por HTTP: Nortex devuelve existencia "0x0A" en la relectura previa -> no escribe y dice el motivo
-ok 65 - Y4 por HTTP: Nortex devuelve existencia "0x0A" en la relectura previa -> no escribe y dice el motivo
+ok 102 - Y4 por HTTP: Nortex devuelve existencia "0x0A" en la relectura previa -> no escribe y dice el motivo
   ---
-  duration_ms: 0.426958
+  duration_ms: 0.41675
   type: 'test'
   ...
 # Subtest: Y4 variante: existencia null en la relectura previa -> no escribe
-ok 66 - Y4 variante: existencia null en la relectura previa -> no escribe
+ok 103 - Y4 variante: existencia null en la relectura previa -> no escribe
   ---
-  duration_ms: 0.220458
+  duration_ms: 0.222916
   type: 'test'
   ...
 # Subtest: Y4 variante: existencia "" en la relectura previa -> no escribe
-ok 67 - Y4 variante: existencia "" en la relectura previa -> no escribe
+ok 104 - Y4 variante: existencia "" en la relectura previa -> no escribe
   ---
-  duration_ms: 0.132125
+  duration_ms: 0.134625
   type: 'test'
   ...
 # Subtest: Y4 variante: existencia "diez" en la relectura previa -> no escribe
-ok 68 - Y4 variante: existencia "diez" en la relectura previa -> no escribe
+ok 105 - Y4 variante: existencia "diez" en la relectura previa -> no escribe
   ---
-  duration_ms: 0.174833
+  duration_ms: 0.173458
   type: 'test'
   ...
 # Subtest: Y4 variante: existencia true en la relectura previa -> no escribe
-ok 69 - Y4 variante: existencia true en la relectura previa -> no escribe
+ok 106 - Y4 variante: existencia true en la relectura previa -> no escribe
   ---
-  duration_ms: 0.12125
+  duration_ms: 0.12425
   type: 'test'
   ...
 # Subtest: Y4 variante: existencia [10] en la relectura previa -> no escribe
-ok 70 - Y4 variante: existencia [10] en la relectura previa -> no escribe
+ok 107 - Y4 variante: existencia [10] en la relectura previa -> no escribe
   ---
-  duration_ms: 0.493292
+  duration_ms: 3.429375
   type: 'test'
   ...
 # Subtest: Y1: el precio cambia (C$18 -> C$20) entre la última lectura y el guardado -> se guarda C$36, lo confirmado
-ok 71 - Y1: el precio cambia (C$18 -> C$20) entre la última lectura y el guardado -> se guarda C$36, lo confirmado
+ok 108 - Y1: el precio cambia (C$18 -> C$20) entre la última lectura y el guardado -> se guarda C$36, lo confirmado
   ---
-  duration_ms: 6.505292
+  duration_ms: 9.130083
   type: 'test'
   ...
 # Subtest: Y1 variante: el precio cambia antes de que Nortex fije la venta -> no escribe y vuelve a pedir el «sí» con C$20 a la vista
-ok 72 - Y1 variante: el precio cambia antes de que Nortex fije la venta -> no escribe y vuelve a pedir el «sí» con C$20 a la vista
+ok 109 - Y1 variante: el precio cambia antes de que Nortex fije la venta -> no escribe y vuelve a pedir el «sí» con C$20 a la vista
   ---
-  duration_ms: 2.476375
+  duration_ms: 0.859792
   type: 'test'
   ...
 # Subtest: Y2: la unidad cambia (libra -> arroba) entre la última lectura y el guardado -> se guardan 2 libras a C$18, lo confirmado
-ok 73 - Y2: la unidad cambia (libra -> arroba) entre la última lectura y el guardado -> se guardan 2 libras a C$18, lo confirmado
+ok 110 - Y2: la unidad cambia (libra -> arroba) entre la última lectura y el guardado -> se guardan 2 libras a C$18, lo confirmado
   ---
-  duration_ms: 0.433542
+  duration_ms: 0.353916
   type: 'test'
   ...
 # Subtest: Y2 variante: la unidad cambia antes de que Nortex fije la venta -> no escribe y vuelve a pedir el «sí» con arrobas a la vista
-ok 74 - Y2 variante: la unidad cambia antes de que Nortex fije la venta -> no escribe y vuelve a pedir el «sí» con arrobas a la vista
+ok 111 - Y2 variante: la unidad cambia antes de que Nortex fije la venta -> no escribe y vuelve a pedir el «sí» con arrobas a la vista
   ---
-  duration_ms: 0.649709
+  duration_ms: 0.602833
   type: 'test'
   ...
 # Subtest: Y2 con unidad confirmada vacía («2 unidades»), cambia a arroba en el guardado -> se guardan 2 unidades a C$18 (juez ronda 1, Z2)
-ok 75 - Y2 con unidad confirmada vacía («2 unidades»), cambia a arroba en el guardado -> se guardan 2 unidades a C$18 (juez ronda 1, Z2)
+ok 112 - Y2 con unidad confirmada vacía («2 unidades»), cambia a arroba en el guardado -> se guardan 2 unidades a C$18 (juez ronda 1, Z2)
   ---
-  duration_ms: 0.37125
+  duration_ms: 0.360583
   type: 'test'
   ...
 # Subtest: Y2 con unidad confirmada vacía, cambia a arroba antes de fijar la venta -> no escribe
-ok 76 - Y2 con unidad confirmada vacía, cambia a arroba antes de fijar la venta -> no escribe
+ok 113 - Y2 con unidad confirmada vacía, cambia a arroba antes de fijar la venta -> no escribe
   ---
-  duration_ms: 0.255458
+  duration_ms: 0.247417
   type: 'test'
   ...
 # Subtest: Y3 control: sin cambios, una sola venta con el precio y la unidad confirmados
-ok 77 - Y3 control: sin cambios, una sola venta con el precio y la unidad confirmados
+ok 114 - Y3 control: sin cambios, una sola venta con el precio y la unidad confirmados
   ---
-  duration_ms: 0.306375
+  duration_ms: 0.301375
   type: 'test'
   ...
 # Subtest: R1-1a guía: dos «sí» concurrentes registran UNA sola venta
-ok 78 - R1-1a guía: dos «sí» concurrentes registran UNA sola venta
+ok 115 - R1-1a guía: dos «sí» concurrentes registran UNA sola venta
   ---
-  duration_ms: 11.050666
+  duration_ms: 11.008958
   type: 'test'
   ...
 # Subtest: R1-1b guía: si la relectura posterior a la venta falla, repetir «sí» NO registra otra venta
-ok 79 - R1-1b guía: si la relectura posterior a la venta falla, repetir «sí» NO registra otra venta
+ok 116 - R1-1b guía: si la relectura posterior a la venta falla, repetir «sí» NO registra otra venta
   ---
-  duration_ms: 0.553542
+  duration_ms: 0.558084
   type: 'test'
   ...
 # Subtest: R1-2a guía: un número no abre la caja; hace falta el «sí» del dueño
-ok 80 - R1-2a guía: un número no abre la caja; hace falta el «sí» del dueño
+ok 117 - R1-2a guía: un número no abre la caja; hace falta el «sí» del dueño
   ---
-  duration_ms: 0.502083
+  duration_ms: 0.501875
   type: 'test'
   ...
 # Subtest: R1-2b guía: en otro tenant, confirmar la caja NO la abre (candado Demo)
-ok 81 - R1-2b guía: en otro tenant, confirmar la caja NO la abre (candado Demo)
+ok 118 - R1-2b guía: en otro tenant, confirmar la caja NO la abre (candado Demo)
   ---
-  duration_ms: 0.238042
+  duration_ms: 0.247167
   type: 'test'
   ...
 # Subtest: R1-2c guía: mismo nombre de tenant pero otro ID (NORTEX_DEMO_TENANT_ID) tampoco abre la caja
-ok 82 - R1-2c guía: mismo nombre de tenant pero otro ID (NORTEX_DEMO_TENANT_ID) tampoco abre la caja
+ok 119 - R1-2c guía: mismo nombre de tenant pero otro ID (NORTEX_DEMO_TENANT_ID) tampoco abre la caja
   ---
-  duration_ms: 0.10525
+  duration_ms: 0.104042
   type: 'test'
   ...
 # Subtest: R1-2d guía: dos «sí» concurrentes a la caja la abren una sola vez
-ok 83 - R1-2d guía: dos «sí» concurrentes a la caja la abren una sola vez
+ok 120 - R1-2d guía: dos «sí» concurrentes a la caja la abren una sola vez
   ---
-  duration_ms: 0.220667
+  duration_ms: 0.218834
   type: 'test'
   ...
 # Subtest: R1-5 alta por foto: un renglón sin cantidad NO se propone con cero unidades; se pregunta
-ok 84 - R1-5 alta por foto: un renglón sin cantidad NO se propone con cero unidades; se pregunta
+ok 121 - R1-5 alta por foto: un renglón sin cantidad NO se propone con cero unidades; se pregunta
   ---
-  duration_ms: 15.675166
+  duration_ms: 20.985667
   type: 'test'
   ...
 # Subtest: R1-5b alta por voz: «agregá jabón a 18» sin cantidad pregunta en vez de registrar cero
-ok 85 - R1-5b alta por voz: «agregá jabón a 18» sin cantidad pregunta en vez de registrar cero
+ok 122 - R1-5b alta por voz: «agregá jabón a 18» sin cantidad pregunta en vez de registrar cero
   ---
-  duration_ms: 1.746917
+  duration_ms: 2.025083
   type: 'test'
   ...
 # Subtest: R1-6 alta por foto: responder «35» al precio de Cloro lo agrega con su cantidad y costo, sin llamar al modelo
-ok 86 - R1-6 alta por foto: responder «35» al precio de Cloro lo agrega con su cantidad y costo, sin llamar al modelo
+ok 123 - R1-6 alta por foto: responder «35» al precio de Cloro lo agrega con su cantidad y costo, sin llamar al modelo
   ---
-  duration_ms: 7.338709
+  duration_ms: 3.303625
   type: 'test'
   ...
 # Subtest: R1-6b aclaración: «saltar» deja ese producto afuera y no inventa nada
-ok 87 - R1-6b aclaración: «saltar» deja ese producto afuera y no inventa nada
+ok 124 - R1-6b aclaración: «saltar» deja ese producto afuera y no inventa nada
   ---
-  duration_ms: 3.979375
+  duration_ms: 3.650416
   type: 'test'
   ...
 # Subtest: R1-6c aclaración: si el dueño contesta el precio antes del «sí», lo listo no se pierde
-ok 88 - R1-6c aclaración: si el dueño contesta el precio antes del «sí», lo listo no se pierde
+ok 125 - R1-6c aclaración: si el dueño contesta el precio antes del «sí», lo listo no se pierde
   ---
-  duration_ms: 4.807709
+  duration_ms: 5.427208
   type: 'test'
   ...
 # Subtest: J1 corrida: sin ID de venta ni SALE_CREATED la aceptación NO queda COMPLETA
-ok 89 - J1 corrida: sin ID de venta ni SALE_CREATED la aceptación NO queda COMPLETA
+ok 126 - J1 corrida: sin ID de venta ni SALE_CREATED la aceptación NO queda COMPLETA
   ---
-  duration_ms: 13.948958
+  duration_ms: 14.1235
   type: 'test'
   ...
 # Subtest: J1 corrida: con ID de venta pero sin SALE_CREATED en la bitácora tampoco queda COMPLETA
-ok 90 - J1 corrida: con ID de venta pero sin SALE_CREATED en la bitácora tampoco queda COMPLETA
+ok 127 - J1 corrida: con ID de venta pero sin SALE_CREATED en la bitácora tampoco queda COMPLETA
   ---
-  duration_ms: 6.142291
+  duration_ms: 2.456042
   type: 'test'
   ...
 # Subtest: J1 corrida: con todo en orden sigue quedando COMPLETA
-ok 91 - J1 corrida: con todo en orden sigue quedando COMPLETA
+ok 128 - J1 corrida: con todo en orden sigue quedando COMPLETA
   ---
-  duration_ms: 3.0065
+  duration_ms: 1.393583
   type: 'test'
   ...
 # Subtest: J2 guía: si el precio cambia antes del «sí», no cobra y vuelve a proponer con el precio nuevo
-ok 92 - J2 guía: si el precio cambia antes del «sí», no cobra y vuelve a proponer con el precio nuevo
+ok 129 - J2 guía: si el precio cambia antes del «sí», no cobra y vuelve a proponer con el precio nuevo
   ---
-  duration_ms: 0.535875
+  duration_ms: 0.483667
   type: 'test'
   ...
 # Subtest: J2 guía: si la unidad cambia antes del «sí», tampoco cobra sin otra confirmación
-ok 93 - J2 guía: si la unidad cambia antes del «sí», tampoco cobra sin otra confirmación
+ok 130 - J2 guía: si la unidad cambia antes del «sí», tampoco cobra sin otra confirmación
   ---
-  duration_ms: 0.167041
+  duration_ms: 0.167625
   type: 'test'
   ...
 # Subtest: J3 ejecutor: costo 0 y unidad «unidad» cuando se pidió costo C$15 en libras -> VerificacionFallida, no «Listo»
-ok 94 - J3 ejecutor: costo 0 y unidad «unidad» cuando se pidió costo C$15 en libras -> VerificacionFallida, no «Listo»
+ok 131 - J3 ejecutor: costo 0 y unidad «unidad» cuando se pidió costo C$15 en libras -> VerificacionFallida, no «Listo»
   ---
-  duration_ms: 0.258334
+  duration_ms: 0.258333
   type: 'test'
   ...
 # Subtest: J3 ejecutor: solo el costo distinto también falla
-ok 95 - J3 ejecutor: solo el costo distinto también falla
+ok 132 - J3 ejecutor: solo el costo distinto también falla
   ---
-  duration_ms: 0.135958
+  duration_ms: 0.118834
   type: 'test'
   ...
 # Subtest: J3 ejecutor: costo que falta en la relectura (null) es un error, no se da por bueno
-ok 96 - J3 ejecutor: costo que falta en la relectura (null) es un error, no se da por bueno
+ok 133 - J3 ejecutor: costo que falta en la relectura (null) es un error, no se da por bueno
   ---
-  duration_ms: 0.074666
+  duration_ms: 0.070208
   type: 'test'
   ...
 # Subtest: J3 ejecutor: solo la unidad distinta también falla
-ok 97 - J3 ejecutor: solo la unidad distinta también falla
+ok 134 - J3 ejecutor: solo la unidad distinta también falla
   ---
-  duration_ms: 0.811917
+  duration_ms: 0.267667
   type: 'test'
   ...
 # Subtest: J3 ejecutor: con costo y unidad como se pidieron sigue diciendo «Listo»
-ok 98 - J3 ejecutor: con costo y unidad como se pidieron sigue diciendo «Listo»
+ok 135 - J3 ejecutor: con costo y unidad como se pidieron sigue diciendo «Listo»
   ---
-  duration_ms: 1.02325
+  duration_ms: 0.288875
   type: 'test'
   ...
 # Subtest: J3 alta por foto: un renglón que vuelve con otro costo no cuenta como creado
-ok 99 - J3 alta por foto: un renglón que vuelve con otro costo no cuenta como creado
+ok 136 - J3 alta por foto: un renglón que vuelve con otro costo no cuenta como creado
   ---
-  duration_ms: 0.446208
+  duration_ms: 0.116375
   type: 'test'
   ...
 # Subtest: J4 corrida: un resumen con total null no se muestra como C$0 ni deja la aceptación COMPLETA
-ok 100 - J4 corrida: un resumen con total null no se muestra como C$0 ni deja la aceptación COMPLETA
+ok 137 - J4 corrida: un resumen con total null no se muestra como C$0 ni deja la aceptación COMPLETA
   ---
-  duration_ms: 2.445875
+  duration_ms: 1.514958
   type: 'test'
   ...
 # Subtest: J4 corrida: un resumen con total menor que la venta recién hecha tampoco aprueba
-ok 101 - J4 corrida: un resumen con total menor que la venta recién hecha tampoco aprueba
+ok 138 - J4 corrida: un resumen con total menor que la venta recién hecha tampoco aprueba
   ---
-  duration_ms: 1.512458
+  duration_ms: 1.464042
   type: 'test'
   ...
 # Subtest: J4 describirResumen: cantidad o promedio que faltan se dicen, no se inventan
-ok 102 - J4 describirResumen: cantidad o promedio que faltan se dicen, no se inventan
+ok 139 - J4 describirResumen: cantidad o promedio que faltan se dicen, no se inventan
   ---
-  duration_ms: 0.0655
+  duration_ms: 0.059916
   type: 'test'
   ...
 # Subtest: J4 raíz: cordobas() no convierte un monto que falta en C$0.00
-ok 103 - J4 raíz: cordobas() no convierte un monto que falta en C$0.00
+ok 140 - J4 raíz: cordobas() no convierte un monto que falta en C$0.00
   ---
-  duration_ms: 0.152875
+  duration_ms: 0.8785
   type: 'test'
   ...
 # Subtest: J4 raíz: «ventas de hoy» sin total dice que falta, no «C$0»
-ok 104 - J4 raíz: «ventas de hoy» sin total dice que falta, no «C$0»
+ok 141 - J4 raíz: «ventas de hoy» sin total dice que falta, no «C$0»
   ---
-  duration_ms: 0.165208
+  duration_ms: 0.236125
   type: 'test'
   ...
 # Subtest: J5 guía: «sí, pero solo una» no registra las dos propuestas
-ok 105 - J5 guía: «sí, pero solo una» no registra las dos propuestas
+ok 142 - J5 guía: «sí, pero solo una» no registra las dos propuestas
   ---
-  duration_ms: 0.507583
+  duration_ms: 0.633459
   type: 'test'
   ...
 # Subtest: J5 guía: otras confirmaciones con corrección tampoco escriben
-ok 106 - J5 guía: otras confirmaciones con corrección tampoco escriben
+ok 143 - J5 guía: otras confirmaciones con corrección tampoco escriben
   ---
-  duration_ms: 2.587708
+  duration_ms: 0.736291
   type: 'test'
   ...
 # Subtest: J5 guía: un «sí» limpio (con o sin puntuación o cortesía) sigue registrando
-ok 107 - J5 guía: un «sí» limpio (con o sin puntuación o cortesía) sigue registrando
+ok 144 - J5 guía: un «sí» limpio (con o sin puntuación o cortesía) sigue registrando
   ---
-  duration_ms: 2.825417
+  duration_ms: 1.196375
   type: 'test'
   ...
 # Subtest: J5 guía: «sí, pero solo una» pide la cantidad de nuevo y con el nuevo «sí» registra UNA
-ok 108 - J5 guía: «sí, pero solo una» pide la cantidad de nuevo y con el nuevo «sí» registra UNA
+ok 145 - J5 guía: «sí, pero solo una» pide la cantidad de nuevo y con el nuevo «sí» registra UNA
   ---
-  duration_ms: 0.21325
+  duration_ms: 0.172667
   type: 'test'
   ...
 # Subtest: J5 asistente: «sí, pero a 25» ante un alta pendiente no la ejecuta con el precio viejo
-ok 109 - J5 asistente: «sí, pero a 25» ante un alta pendiente no la ejecuta con el precio viejo
+ok 146 - J5 asistente: «sí, pero a 25» ante un alta pendiente no la ejecuta con el precio viejo
   ---
-  duration_ms: 0.316417
+  duration_ms: 0.266875
   type: 'test'
   ...
 # Subtest: J5 raíz: abrir la caja con «sí, pero con 300» no abre con 500; se vuelve a proponer
-ok 110 - J5 raíz: abrir la caja con «sí, pero con 300» no abre con 500; se vuelve a proponer
+ok 147 - J5 raíz: abrir la caja con «sí, pero con 300» no abre con 500; se vuelve a proponer
   ---
-  duration_ms: 0.192041
+  duration_ms: 0.188791
   type: 'test'
   ...
 # Subtest: ejecutores: cordobas formatea con dos decimales
-ok 111 - ejecutores: cordobas formatea con dos decimales
+ok 148 - ejecutores: cordobas formatea con dos decimales
   ---
-  duration_ms: 8.780667
+  duration_ms: 8.838959
   type: 'test'
   ...
 # Subtest: agregar_producto: crea en el Demo y confirma releyendo
-ok 112 - agregar_producto: crea en el Demo y confirma releyendo
+ok 149 - agregar_producto: crea en el Demo y confirma releyendo
   ---
-  duration_ms: 3.284
+  duration_ms: 0.71425
   type: 'test'
   ...
 # Subtest: agregar_producto: si la relectura no coincide, lanza VerificacionFallida
-ok 113 - agregar_producto: si la relectura no coincide, lanza VerificacionFallida
+ok 150 - agregar_producto: si la relectura no coincide, lanza VerificacionFallida
   ---
-  duration_ms: 0.277541
+  duration_ms: 0.234
   type: 'test'
   ...
 # Subtest: agregar_producto: si el producto no aparece al releer, lanza VerificacionFallida
-ok 114 - agregar_producto: si el producto no aparece al releer, lanza VerificacionFallida
+ok 151 - agregar_producto: si el producto no aparece al releer, lanza VerificacionFallida
   ---
-  duration_ms: 0.093875
+  duration_ms: 0.084208
   type: 'test'
   ...
 # Subtest: agregar_producto: si la relectura trae OTRO ID, lanza VerificacionFallida
-ok 115 - agregar_producto: si la relectura trae OTRO ID, lanza VerificacionFallida
+ok 152 - agregar_producto: si la relectura trae OTRO ID, lanza VerificacionFallida
   ---
-  duration_ms: 0.097958
+  duration_ms: 0.092459
   type: 'test'
   ...
 # Subtest: agregar_producto: no duplica un producto que ya existe con el mismo nombre
-ok 116 - agregar_producto: no duplica un producto que ya existe con el mismo nombre
+ok 153 - agregar_producto: no duplica un producto que ya existe con el mismo nombre
   ---
-  duration_ms: 0.146125
+  duration_ms: 0.133583
   type: 'test'
   ...
 # Subtest: agregar_producto: pasa costo y unidad, y habla en la unidad del producto
-ok 117 - agregar_producto: pasa costo y unidad, y habla en la unidad del producto
+ok 154 - agregar_producto: pasa costo y unidad, y habla en la unidad del producto
   ---
-  duration_ms: 0.272583
+  duration_ms: 0.773583
   type: 'test'
   ...
 # Subtest: registrar_venta: si el stock no baja al releer, lanza VerificacionFallida
-ok 118 - registrar_venta: si el stock no baja al releer, lanza VerificacionFallida
+ok 155 - registrar_venta: si el stock no baja al releer, lanza VerificacionFallida
   ---
-  duration_ms: 0.380417
+  duration_ms: 0.398709
   type: 'test'
   ...
 # Subtest: agregar_producto: argumentos inválidos no tocan Nortex
-ok 119 - agregar_producto: argumentos inválidos no tocan Nortex
+ok 156 - agregar_producto: argumentos inválidos no tocan Nortex
   ---
-  duration_ms: 3.073292
+  duration_ms: 0.327125
   type: 'test'
   ...
 # Subtest: registrar_venta: registra con número de factura y total al precio de lista
-ok 120 - registrar_venta: registra con número de factura y total al precio de lista
+ok 157 - registrar_venta: registra con número de factura y total al precio de lista
   ---
-  duration_ms: 0.414542
+  duration_ms: 0.399208
   type: 'test'
   ...
 # Subtest: registrar_venta: producto inexistente o sin existencias no registra nada
-ok 121 - registrar_venta: producto inexistente o sin existencias no registra nada
+ok 158 - registrar_venta: producto inexistente o sin existencias no registra nada
   ---
-  duration_ms: 0.249208
+  duration_ms: 0.249458
   type: 'test'
   ...
 # Subtest: registrar_venta: sin número de factura o con total distinto, lanza VerificacionFallida
-ok 122 - registrar_venta: sin número de factura o con total distinto, lanza VerificacionFallida
+ok 159 - registrar_venta: sin número de factura o con total distinto, lanza VerificacionFallida
   ---
-  duration_ms: 0.235833
+  duration_ms: 0.25475
   type: 'test'
   ...
-# Subtest: anotar_fiado: anota y confirma releyendo
-ok 123 - anotar_fiado: anota y confirma releyendo
+# Subtest: anotar_fiado: anota una venta al crédito y confirma releyendo la venta y la deuda
+ok 160 - anotar_fiado: anota una venta al crédito y confirma releyendo la venta y la deuda
   ---
-  duration_ms: 0.12525
+  duration_ms: 0.497459
   type: 'test'
   ...
 # Subtest: anotar_fiado: si la relectura no coincide, lanza VerificacionFallida
-ok 124 - anotar_fiado: si la relectura no coincide, lanza VerificacionFallida
+ok 161 - anotar_fiado: si la relectura no coincide, lanza VerificacionFallida
   ---
-  duration_ms: 0.052875
+  duration_ms: 0.149584
+  type: 'test'
+  ...
+# Subtest: anotar_fiado: un puerto sin la ruta de fiado falla cerrado, sin escribir
+ok 162 - anotar_fiado: un puerto sin la ruta de fiado falla cerrado, sin escribir
+  ---
+  duration_ms: 0.1245
   type: 'test'
   ...
 # Subtest: ventas_de_hoy: devuelve el total real, incluida la venta recién registrada
-ok 125 - ventas_de_hoy: devuelve el total real, incluida la venta recién registrada
+ok 163 - ventas_de_hoy: devuelve el total real, incluida la venta recién registrada
   ---
-  duration_ms: 0.342917
+  duration_ms: 0.225208
   type: 'test'
   ...
 # Subtest: candado Demo: un tenant que no es el Demo no recibe NINGUNA escritura
-ok 126 - candado Demo: un tenant que no es el Demo no recibe NINGUNA escritura
+ok 164 - candado Demo: un tenant que no es el Demo no recibe NINGUNA escritura
   ---
-  duration_ms: 0.296416
+  duration_ms: 0.360041
   type: 'test'
   ...
 # Subtest: candado Demo: si identidad() falla, falla cerrado; el nombre esperado es configurable
-ok 127 - candado Demo: si identidad() falla, falla cerrado; el nombre esperado es configurable
+ok 165 - candado Demo: si identidad() falla, falla cerrado; el nombre esperado es configurable
   ---
-  duration_ms: 0.097334
+  duration_ms: 0.066459
   type: 'test'
   ...
 # Subtest: puerto sin ruta: toda operación falla cerrado con RutaEscrituraNoDisponible
-ok 128 - puerto sin ruta: toda operación falla cerrado con RutaEscrituraNoDisponible
+ok 166 - puerto sin ruta: toda operación falla cerrado con RutaEscrituraNoDisponible
   ---
-  duration_ms: 0.105667
+  duration_ms: 0.122375
   type: 'test'
   ...
 # Subtest: describirAccion: arma la pregunta de confirmación de cada acción
-ok 129 - describirAccion: arma la pregunta de confirmación de cada acción
+ok 167 - describirAccion: arma la pregunta de confirmación de cada acción
   ---
-  duration_ms: 0.097541
+  duration_ms: 0.196042
   type: 'test'
   ...
 # Subtest: config: defaults de base URL, modelo y tope
-ok 130 - config: defaults de base URL, modelo y tope
+ok 168 - config: defaults de base URL, modelo y tope
   ---
-  duration_ms: 1.941
+  duration_ms: 1.056708
   type: 'test'
   ...
 # Subtest: config: base URL, modelo y tope salen del entorno
-ok 131 - config: base URL, modelo y tope salen del entorno
+ok 169 - config: base URL, modelo y tope salen del entorno
   ---
-  duration_ms: 0.339792
+  duration_ms: 1.160375
   type: 'test'
   ...
 # Subtest: sin llave: lanza MissingApiKey SIN invocar el transporte ni escribir traza
-ok 132 - sin llave: lanza MissingApiKey SIN invocar el transporte ni escribir traza
+ok 170 - sin llave: lanza MissingApiKey SIN invocar el transporte ni escribir traza
   ---
-  duration_ms: 0.728792
+  duration_ms: 0.851416
   type: 'test'
   ...
 # Subtest: llamada: arma la petición de chat completions y traza una línea
-ok 133 - llamada: arma la petición de chat completions y traza una línea
+ok 171 - llamada: arma la petición de chat completions y traza una línea
   ---
-  duration_ms: 11.909667
+  duration_ms: 16.727834
   type: 'test'
   ...
 # Subtest: traza: la llave nunca aparece en el archivo, ni aunque venga en el prompt
-ok 134 - traza: la llave nunca aparece en el archivo, ni aunque venga en el prompt
+ok 172 - traza: la llave nunca aparece en el archivo, ni aunque venga en el prompt
   ---
-  duration_ms: 1.30925
+  duration_ms: 1.512
   type: 'test'
   ...
 # Subtest: traza: prompt_summary se recorta a 120 caracteres, en una línea
-ok 135 - traza: prompt_summary se recorta a 120 caracteres, en una línea
+ok 173 - traza: prompt_summary se recorta a 120 caracteres, en una línea
   ---
-  duration_ms: 0.129916
+  duration_ms: 0.135959
   type: 'test'
   ...
 # Subtest: traza: si la API no informa usage, se cobra una estimación marcada
-ok 136 - traza: si la API no informa usage, se cobra una estimación marcada
+ok 174 - traza: si la API no informa usage, se cobra una estimación marcada
   ---
-  duration_ms: 0.932834
+  duration_ms: 1.149959
   type: 'test'
   ...
 # Subtest: error HTTP 4xx: lanza EmberHttpError y no agrega línea de cobro (el proveedor la rechazó sin procesarla)
-ok 137 - error HTTP 4xx: lanza EmberHttpError y no agrega línea de cobro (el proveedor la rechazó sin procesarla)
+ok 175 - error HTTP 4xx: lanza EmberHttpError y no agrega línea de cobro (el proveedor la rechazó sin procesarla)
   ---
-  duration_ms: 0.717959
+  duration_ms: 1.120875
   type: 'test'
   ...
 # Subtest: error HTTP 5xx: lanza EmberHttpError y la llamada queda anotada como gastada
-ok 138 - error HTTP 5xx: lanza EmberHttpError y la llamada queda anotada como gastada
+ok 176 - error HTTP 5xx: lanza EmberHttpError y la llamada queda anotada como gastada
   ---
-  duration_ms: 1.349833
+  duration_ms: 1.531791
   type: 'test'
   ...
 # Subtest: corte: las llamadas pasan hasta el tope; la siguiente se niega sin transporte y sin cobro
-ok 139 - corte: las llamadas pasan hasta el tope; la siguiente se niega sin transporte y sin cobro
+ok 177 - corte: las llamadas pasan hasta el tope; la siguiente se niega sin transporte y sin cobro
   ---
-  duration_ms: 2.580166
+  duration_ms: 2.304084
   type: 'test'
   ...
 # Subtest: corte: acumulado exactamente igual al tope también corta (≥)
-ok 140 - corte: acumulado exactamente igual al tope también corta (≥)
+ok 178 - corte: acumulado exactamente igual al tope también corta (≥)
   ---
-  duration_ms: 2.151625
+  duration_ms: 1.74525
   type: 'test'
   ...
 # Subtest: corte: sobrevive reinicios — una instancia nueva lee el acumulado del disco
-ok 141 - corte: sobrevive reinicios — una instancia nueva lee el acumulado del disco
+ok 179 - corte: sobrevive reinicios — una instancia nueva lee el acumulado del disco
   ---
-  duration_ms: 1.872041
+  duration_ms: 2.470625
   type: 'test'
   ...
 # Subtest: corte: llamadas concurrentes se serializan y no se cuelan por encima del tope
-ok 142 - corte: llamadas concurrentes se serializan y no se cuelan por encima del tope
+ok 180 - corte: llamadas concurrentes se serializan y no se cuelan por encima del tope
   ---
-  duration_ms: 3.260167
+  duration_ms: 2.447875
   type: 'test'
   ...
 # Subtest: corte: con el tope default de US$8,00 una traza ya en 8,00 bloquea
-ok 143 - corte: con el tope default de US$8,00 una traza ya en 8,00 bloquea
+ok 181 - corte: con el tope default de US$8,00 una traza ya en 8,00 bloquea
   ---
-  duration_ms: 1.416042
+  duration_ms: 0.891625
   type: 'test'
   ...
 # Subtest: J60-1a: con US$7,99 gastados no se hace una llamada que puede costar US$0,015 (max_tokens 30000)
-ok 144 - J60-1a: con US$7,99 gastados no se hace una llamada que puede costar US$0,015 (max_tokens 30000)
+ok 182 - J60-1a: con US$7,99 gastados no se hace una llamada que puede costar US$0,015 (max_tokens 30000)
   ---
-  duration_ms: 3.645917
+  duration_ms: 4.587167
   type: 'test'
   ...
 # Subtest: J60-1b: un tope configurado por encima de US$8 no se acepta (no se puede subir el máximo)
-ok 145 - J60-1b: un tope configurado por encima de US$8 no se acepta (no se puede subir el máximo)
+ok 183 - J60-1b: un tope configurado por encima de US$8 no se acepta (no se puede subir el máximo)
   ---
-  duration_ms: 0.119
+  duration_ms: 0.124917
   type: 'test'
   ...
 # Subtest: J60-1c: sin max_tokens la salida no tiene techo: la llamada no se hace
-ok 146 - J60-1c: sin max_tokens la salida no tiene techo: la llamada no se hace
+ok 184 - J60-1c: sin max_tokens la salida no tiene techo: la llamada no se hace
   ---
-  duration_ms: 0.947042
+  duration_ms: 0.858042
   type: 'test'
   ...
 # Subtest: J60-1d: si lo peor que puede costar la llamada entra en el saldo, se hace y el total no pasa de US$8
-ok 147 - J60-1d: si lo peor que puede costar la llamada entra en el saldo, se hace y el total no pasa de US$8
+ok 185 - J60-1d: si lo peor que puede costar la llamada entra en el saldo, se hace y el total no pasa de US$8
   ---
-  duration_ms: 10.347708
+  duration_ms: 10.912916
   type: 'test'
   ...
 # Subtest: J60-3a: la carpeta de la traza no se puede crear -> ninguna llamada, ni la primera ni las siguientes
-ok 148 - J60-3a: la carpeta de la traza no se puede crear -> ninguna llamada, ni la primera ni las siguientes
+ok 186 - J60-3a: la carpeta de la traza no se puede crear -> ninguna llamada, ni la primera ni las siguientes
   ---
-  duration_ms: 0.9985
+  duration_ms: 1.109208
   type: 'test'
   ...
 # Subtest: J60-3b: la traza falla al anotar una llamada ya hecha -> el cliente no vuelve a llamar aunque la traza se recupere
-ok 149 - J60-3b: la traza falla al anotar una llamada ya hecha -> el cliente no vuelve a llamar aunque la traza se recupere
+ok 187 - J60-3b: la traza falla al anotar una llamada ya hecha -> el cliente no vuelve a llamar aunque la traza se recupere
   ---
-  duration_ms: 1.485875
+  duration_ms: 1.776667
   type: 'test'
   ...
-# Subtest: J60-2: el cliente MCP no manda ninguna de las 4 acciones (tenant ajeno incluso confirmado)
-ok 150 - J60-2: el cliente MCP no manda ninguna de las 4 acciones (tenant ajeno incluso confirmado)
+# Subtest: J60-2: el cliente MCP no manda ninguna de las 5 acciones (tenant ajeno incluso confirmado)
+ok 188 - J60-2: el cliente MCP no manda ninguna de las 5 acciones (tenant ajeno incluso confirmado)
   ---
-  duration_ms: 0.305375
+  duration_ms: 0.408958
   type: 'test'
   ...
-# Subtest: J60-2: el cliente MCP no manda ninguna de las 4 acciones (tenant ausente incluso confirmado)
-ok 151 - J60-2: el cliente MCP no manda ninguna de las 4 acciones (tenant ausente incluso confirmado)
+# Subtest: J60-2: el cliente MCP no manda ninguna de las 5 acciones (tenant ausente incluso confirmado)
+ok 189 - J60-2: el cliente MCP no manda ninguna de las 5 acciones (tenant ausente incluso confirmado)
   ---
-  duration_ms: 0.146916
+  duration_ms: 0.17875
   type: 'test'
   ...
-# Subtest: J60-2: el cliente MCP no manda ninguna de las 4 acciones (Demo sin confirmación)
-ok 152 - J60-2: el cliente MCP no manda ninguna de las 4 acciones (Demo sin confirmación)
+# Subtest: J60-2: el cliente MCP no manda ninguna de las 5 acciones (Demo sin confirmación)
+ok 190 - J60-2: el cliente MCP no manda ninguna de las 5 acciones (Demo sin confirmación)
   ---
-  duration_ms: 0.210333
+  duration_ms: 0.193625
   type: 'test'
   ...
 # Subtest: J60-2 (juez JX2): tampoco por notify — una acción con tenant ajeno y sin «sí» no llega al transporte
-ok 153 - J60-2 (juez JX2): tampoco por notify — una acción con tenant ajeno y sin «sí» no llega al transporte
+ok 191 - J60-2 (juez JX2): tampoco por notify — una acción con tenant ajeno y sin «sí» no llega al transporte
   ---
-  duration_ms: 0.203916
+  duration_ms: 0.233875
   type: 'test'
   ...
 # Subtest: J60-2 control: las lecturas siguen pasando por el cliente MCP
-ok 154 - J60-2 control: las lecturas siguen pasando por el cliente MCP
+ok 192 - J60-2 control: las lecturas siguen pasando por el cliente MCP
   ---
-  duration_ms: 0.148542
+  duration_ms: 0.587792
   type: 'test'
   ...
 # Subtest: J60 orden: con US$8 gastados y sin max_tokens, el motivo es el presupuesto
-ok 155 - J60 orden: con US$8 gastados y sin max_tokens, el motivo es el presupuesto
+ok 193 - J60 orden: con US$8 gastados y sin max_tokens, el motivo es el presupuesto
   ---
-  duration_ms: 0.813416
+  duration_ms: 1.049625
   type: 'test'
   ...
 # Subtest: J60 orden: con la traza imposible de escribir y sin max_tokens, el motivo es la traza
-ok 156 - J60 orden: con la traza imposible de escribir y sin max_tokens, el motivo es la traza
+ok 194 - J60 orden: con la traza imposible de escribir y sin max_tokens, el motivo es la traza
   ---
-  duration_ms: 0.724875
+  duration_ms: 1.110417
   type: 'test'
   ...
 # Subtest: J60-1e (juez JX1): dos clientes del mismo proceso, misma traza con US$7,99, a la vez -> el total no pasa de US$8
-ok 157 - J60-1e (juez JX1): dos clientes del mismo proceso, misma traza con US$7,99, a la vez -> el total no pasa de US$8
+ok 195 - J60-1e (juez JX1): dos clientes del mismo proceso, misma traza con US$7,99, a la vez -> el total no pasa de US$8
   ---
-  duration_ms: 23.364292
+  duration_ms: 23.751417
   type: 'test'
   ...
 # Subtest: J60-1f: dos PROCESOS sobre la misma traza con US$7,99, a la vez -> el total no pasa de US$8
-ok 158 - J60-1f: dos PROCESOS sobre la misma traza con US$7,99, a la vez -> el total no pasa de US$8
+ok 196 - J60-1f: dos PROCESOS sobre la misma traza con US$7,99, a la vez -> el total no pasa de US$8
   ---
-  duration_ms: 1544.634292
+  duration_ms: 1550.943208
   type: 'test'
   ...
 # Subtest: J60-3c (juez JX3): HTTP 200 con cuerpo ilegible -> la llamada se hizo sin anotar: no se llama más, desde ninguna instancia
-ok 159 - J60-3c (juez JX3): HTTP 200 con cuerpo ilegible -> la llamada se hizo sin anotar: no se llama más, desde ninguna instancia
+ok 197 - J60-3c (juez JX3): HTTP 200 con cuerpo ilegible -> la llamada se hizo sin anotar: no se llama más, desde ninguna instancia
   ---
-  duration_ms: 5.096292
+  duration_ms: 4.173458
   type: 'test'
   ...
 # Subtest: J60-3d: una llamada que no quedó anotada en un cliente bloquea también a otro cliente sobre la misma traza
-ok 160 - J60-3d: una llamada que no quedó anotada en un cliente bloquea también a otro cliente sobre la misma traza
+ok 198 - J60-3d: una llamada que no quedó anotada en un cliente bloquea también a otro cliente sobre la misma traza
   ---
-  duration_ms: 5.772958
+  duration_ms: 4.53175
   type: 'test'
   ...
 # {"case":"JZ1","calls":1,"actual":"7.996000","recorded":7.9960091,"lock":false,"errors":["TypeError","BUDGET_EXCEEDED","BUDGET_EXCEEDED"]}
 # {"case":"JZ2","calls":1,"actual":"7.996000","recorded":7.9960091,"errors":["OK","BUDGET_EXCEEDED","BUDGET_EXCEEDED"]}
 # Subtest: JZ1: respuesta perdida despues de ejecutar no habilita gasto repetido sin registrar
-ok 161 - JZ1: respuesta perdida despues de ejecutar no habilita gasto repetido sin registrar
+ok 199 - JZ1: respuesta perdida despues de ejecutar no habilita gasto repetido sin registrar
   ---
-  duration_ms: 5.638583
+  duration_ms: 8.881958
   type: 'test'
   ...
 # Subtest: JZ1: la llamada perdida queda en la traza como gastada por la reserva entera, con su id
-ok 162 - JZ1: la llamada perdida queda en la traza como gastada por la reserva entera, con su id
+ok 200 - JZ1: la llamada perdida queda en la traza como gastada por la reserva entera, con su id
   ---
-  duration_ms: 1.909542
+  duration_ms: 1.655667
   type: 'test'
   ...
 # Subtest: JZ1: la reserva se anota en disco ANTES de enviar y la ve cualquier otro lector
-ok 163 - JZ1: la reserva se anota en disco ANTES de enviar y la ve cualquier otro lector
+ok 201 - JZ1: la reserva se anota en disco ANTES de enviar y la ve cualquier otro lector
   ---
-  duration_ms: 1.37775
+  duration_ms: 1.444875
   type: 'test'
   ...
 # Subtest: JZ1: una reserva que nadie cerró (el proceso murió con la llamada en vuelo) sigue contando para otro proceso
-ok 164 - JZ1: una reserva que nadie cerró (el proceso murió con la llamada en vuelo) sigue contando para otro proceso
+ok 202 - JZ1: una reserva que nadie cerró (el proceso murió con la llamada en vuelo) sigue contando para otro proceso
   ---
-  duration_ms: 27.805292
+  duration_ms: 27.828125
   type: 'test'
   ...
 # Subtest: JZ1 id: repetir la misma llamada con el mismo id no se envía ni se cobra dos veces
-ok 165 - JZ1 id: repetir la misma llamada con el mismo id no se envía ni se cobra dos veces
+ok 203 - JZ1 id: repetir la misma llamada con el mismo id no se envía ni se cobra dos veces
   ---
-  duration_ms: 2.725791
+  duration_ms: 3.299
   type: 'test'
   ...
 # Subtest: JZ1: un 5xx (pudo procesarse) se contabiliza; un 4xx (rechazada sin procesar) libera la reserva y queda escrito
-ok 166 - JZ1: un 5xx (pudo procesarse) se contabiliza; un 4xx (rechazada sin procesar) libera la reserva y queda escrito
+ok 204 - JZ1: un 5xx (pudo procesarse) se contabiliza; un 4xx (rechazada sin procesar) libera la reserva y queda escrito
   ---
-  duration_ms: 3.579583
+  duration_ms: 5.667291
   type: 'test'
   ...
 # Subtest: JZ1: si ni el gasto perdido se puede anotar en la traza, la reserva queda abierta y frena igual
-ok 167 - JZ1: si ni el gasto perdido se puede anotar en la traza, la reserva queda abierta y frena igual
+ok 205 - JZ1: si ni el gasto perdido se puede anotar en la traza, la reserva queda abierta y frena igual
   ---
-  duration_ms: 0.911833
+  duration_ms: 1.557209
   type: 'test'
   ...
 # Subtest: JZ1: un diario de reservas ilegible bloquea (no se subcuenta)
-ok 168 - JZ1: un diario de reservas ilegible bloquea (no se subcuenta)
+ok 206 - JZ1: un diario de reservas ilegible bloquea (no se subcuenta)
   ---
-  duration_ms: 0.499209
+  duration_ms: 0.779083
   type: 'test'
   ...
 # Subtest: JZ2: usage ausente no devuelve al saldo la reserva que pudo consumirse
-ok 169 - JZ2: usage ausente no devuelve al saldo la reserva que pudo consumirse
+ok 207 - JZ2: usage ausente no devuelve al saldo la reserva que pudo consumirse
   ---
-  duration_ms: 1.263291
+  duration_ms: 1.306458
   type: 'test'
   ...
 # Subtest: mcp: sin NORTEX_MCP_TOKEN lanza MissingMcpToken SIN invocar el transporte
-ok 170 - mcp: sin NORTEX_MCP_TOKEN lanza MissingMcpToken SIN invocar el transporte
+ok 208 - mcp: sin NORTEX_MCP_TOKEN lanza MissingMcpToken SIN invocar el transporte
   ---
-  duration_ms: 0.584667
+  duration_ms: 0.579167
   type: 'test'
   ...
 # Subtest: mcp: arma el sobre JSON-RPC y manda Authorization: Bearer <token>
-ok 171 - mcp: arma el sobre JSON-RPC y manda Authorization: Bearer <token>
+ok 209 - mcp: arma el sobre JSON-RPC y manda Authorization: Bearer <token>
   ---
-  duration_ms: 11.242333
+  duration_ms: 10.181833
   type: 'test'
   ...
 # Subtest: mcp: initialize guarda la sesión y manda la notificación initialized
-ok 172 - mcp: initialize guarda la sesión y manda la notificación initialized
+ok 210 - mcp: initialize guarda la sesión y manda la notificación initialized
   ---
-  duration_ms: 0.25325
+  duration_ms: 0.24325
   type: 'test'
   ...
 # Subtest: mcp: entiende respuestas SSE (text/event-stream)
-ok 173 - mcp: entiende respuestas SSE (text/event-stream)
+ok 211 - mcp: entiende respuestas SSE (text/event-stream)
   ---
-  duration_ms: 0.265334
+  duration_ms: 0.252042
   type: 'test'
   ...
 # Subtest: mcp: HTTP no-2xx lanza McpHttpError; error JSON-RPC lanza McpRpcError
-ok 174 - mcp: HTTP no-2xx lanza McpHttpError; error JSON-RPC lanza McpRpcError
+ok 212 - mcp: HTTP no-2xx lanza McpHttpError; error JSON-RPC lanza McpRpcError
   ---
-  duration_ms: 0.21775
+  duration_ms: 0.213
   type: 'test'
   ...
 # Subtest: mcp: helpers buildRpcRequest y parseSseMessages
-ok 175 - mcp: helpers buildRpcRequest y parseSseMessages
+ok 213 - mcp: helpers buildRpcRequest y parseSseMessages
   ---
-  duration_ms: 0.132667
+  duration_ms: 0.131125
   type: 'test'
   ...
 # Subtest: nortex-api: crearProducto manda nombre, SKU propio, precio, costo, existencia y unidad
-ok 176 - nortex-api: crearProducto manda nombre, SKU propio, precio, costo, existencia y unidad
+ok 214 - nortex-api: crearProducto manda nombre, SKU propio, precio, costo, existencia y unidad
   ---
-  duration_ms: 1.675916
+  duration_ms: 1.142958
   type: 'test'
   ...
 # Subtest: nortex-api: leerProducto relee por ID y mapea los campos de Nortex
-ok 177 - nortex-api: leerProducto relee por ID y mapea los campos de Nortex
+ok 215 - nortex-api: leerProducto relee por ID y mapea los campos de Nortex
   ---
-  duration_ms: 0.253083
+  duration_ms: 0.245708
   type: 'test'
   ...
 # Subtest: nortex-api: buscarProducto es por nombre exacto (sin tildes/mayúsculas) y marca ambigüedad
-ok 178 - nortex-api: buscarProducto es por nombre exacto (sin tildes/mayúsculas) y marca ambigüedad
+ok 216 - nortex-api: buscarProducto es por nombre exacto (sin tildes/mayúsculas) y marca ambigüedad
   ---
-  duration_ms: 0.3605
+  duration_ms: 0.344833
   type: 'test'
   ...
 # Subtest: nortex-api: registrarVenta NO manda precio (lo pone Nortex) y devuelve factura y total de Nortex
-ok 179 - nortex-api: registrarVenta NO manda precio (lo pone Nortex) y devuelve factura y total de Nortex
+ok 217 - nortex-api: registrarVenta NO manda precio (lo pone Nortex) y devuelve factura y total de Nortex
   ---
-  duration_ms: 0.19925
+  duration_ms: 0.199916
   type: 'test'
   ...
 # Subtest: nortex-api: resumenDelDia pide el día de Managua y devuelve los números del reporte
-ok 180 - nortex-api: resumenDelDia pide el día de Managua y devuelve los números del reporte
+ok 218 - nortex-api: resumenDelDia pide el día de Managua y devuelve los números del reporte
   ---
-  duration_ms: 12.388667
+  duration_ms: 11.2815
   type: 'test'
   ...
 # Subtest: nortex-api: un error HTTP sube con el código y el mensaje del servidor, sin el token
-ok 181 - nortex-api: un error HTTP sube con el código y el mensaje del servidor, sin el token
+ok 219 - nortex-api: un error HTTP sube con el código y el mensaje del servidor, sin el token
   ---
-  duration_ms: 0.287791
+  duration_ms: 0.268667
   type: 'test'
   ...
-# Subtest: nortex-api: fiados fallan cerrado (fuera de este encargo)
-ok 182 - nortex-api: fiados fallan cerrado (fuera de este encargo)
+# Subtest: nortex-api: el fiado sin cliente falla cerrado sin salir a la red (087: la ruta real es la venta CREDIT con cliente)
+ok 220 - nortex-api: el fiado sin cliente falla cerrado sin salir a la red (087: la ruta real es la venta CREDIT con cliente)
   ---
-  duration_ms: 0.158041
+  duration_ms: 0.155625
   type: 'test'
   ...
 # Subtest: nortex-api + ejecutores: agregar y vender de punta a punta sobre HTTP falso, con relectura
-ok 183 - nortex-api + ejecutores: agregar y vender de punta a punta sobre HTTP falso, con relectura
+ok 221 - nortex-api + ejecutores: agregar y vender de punta a punta sobre HTTP falso, con relectura
   ---
-  duration_ms: 0.947958
+  duration_ms: 0.93275
   type: 'test'
   ...
 # Subtest: nortex-api + candado: si la sesión es de otro negocio, no se manda ningún POST
-ok 184 - nortex-api + candado: si la sesión es de otro negocio, no se manda ningún POST
+ok 222 - nortex-api + candado: si la sesión es de otro negocio, no se manda ningún POST
   ---
-  duration_ms: 0.266083
+  duration_ms: 0.303084
   type: 'test'
   ...
 # Subtest: demo-sesion: toma la cuenta ACTIVA del archivo
-ok 185 - demo-sesion: toma la cuenta ACTIVA del archivo
+ok 223 - demo-sesion: toma la cuenta ACTIVA del archivo
   ---
-  duration_ms: 0.4105
+  duration_ms: 0.438291
   type: 'test'
   ...
 # Subtest: demo-sesion: el archivo tiene que ser 600; si no, falla cerrado sin leerlo
-ok 186 - demo-sesion: el archivo tiene que ser 600; si no, falla cerrado sin leerlo
+ok 224 - demo-sesion: el archivo tiene que ser 600; si no, falla cerrado sin leerlo
   ---
-  duration_ms: 0.962292
+  duration_ms: 0.907334
   type: 'test'
   ...
 # Subtest: demo-sesion: un login rechazado NO se reintenta y el error no lleva la clave
-ok 187 - demo-sesion: un login rechazado NO se reintenta y el error no lleva la clave
+ok 225 - demo-sesion: un login rechazado NO se reintenta y el error no lleva la clave
   ---
-  duration_ms: 0.140666
+  duration_ms: 0.13925
   type: 'test'
   ...
 # Subtest: demo-sesion: login aceptado devuelve token y negocio de Nortex
-ok 188 - demo-sesion: login aceptado devuelve token y negocio de Nortex
+ok 226 - demo-sesion: login aceptado devuelve token y negocio de Nortex
   ---
-  duration_ms: 0.069459
+  duration_ms: 0.073083
   type: 'test'
   ...
-# Subtest: herramientas: el registro expone exactamente las 7 del brief
-ok 189 - herramientas: el registro expone exactamente las 7 del brief
+# Subtest: herramientas: el registro expone exactamente las 7 del brief más el gasto del 087
+ok 227 - herramientas: el registro expone exactamente las 7 del brief más el gasto del 087
   ---
-  duration_ms: 0.540791
+  duration_ms: 0.531542
   type: 'test'
   ...
 # Subtest: herramientas: se pueden buscar por nombre
-ok 190 - herramientas: se pueden buscar por nombre
+ok 228 - herramientas: se pueden buscar por nombre
   ---
-  duration_ms: 0.169333
+  duration_ms: 0.164083
   type: 'test'
   ...
 # Subtest: herramientas: las lecturas son read y no piden confirmación
-ok 191 - herramientas: las lecturas son read y no piden confirmación
+ok 229 - herramientas: las lecturas son read y no piden confirmación
   ---
-  duration_ms: 0.569167
+  duration_ms: 0.502542
   type: 'test'
   ...
 # Subtest: herramientas: las acciones piden confirmación y apuntan solo al tenant Demo
-ok 192 - herramientas: las acciones piden confirmación y apuntan solo al tenant Demo
+ok 230 - herramientas: las acciones piden confirmación y apuntan solo al tenant Demo
   ---
-  duration_ms: 0.05325
+  duration_ms: 0.059667
   type: 'test'
   ...
 # Subtest: herramientas: cada definición tiene formato de función con JSON Schema
-ok 193 - herramientas: cada definición tiene formato de función con JSON Schema
+ok 231 - herramientas: cada definición tiene formato de función con JSON Schema
   ---
-  duration_ms: 0.415333
+  duration_ms: 0.4585
   type: 'test'
   ...
 # Subtest: herramientas: el alta asistida lleva datos del negocio + primeros productos
-ok 194 - herramientas: el alta asistida lleva datos del negocio + primeros productos
+ok 232 - herramientas: el alta asistida lleva datos del negocio + primeros productos
   ---
-  duration_ms: 0.05
+  duration_ms: 0.051875
   type: 'test'
   ...
 # Subtest: herramientas: solo esquemas — ningún ejecutor en el esqueleto
-ok 195 - herramientas: solo esquemas — ningún ejecutor en el esqueleto
+ok 233 - herramientas: solo esquemas — ningún ejecutor en el esqueleto
   ---
-  duration_ms: 0.114084
+  duration_ms: 0.115083
   type: 'test'
   ...
-1..195
-# tests 195
+1..233
+# tests 233
 # suites 0
-# pass 195
+# pass 233
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 1728.785167
+# duration_ms 1756.201041

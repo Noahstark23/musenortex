@@ -24,6 +24,14 @@ export class NortexHttpError extends Error {
 }
 
 const FORMA_PAGO = { efectivo: 'CASH', tarjeta: 'CARD', transferencia: 'TRANSFER' };
+// El fiado de Nortex es una venta con forma de pago CREDIT y cliente
+// (salesService: CUSTOMER_REQUIRED sin cliente). Solo se manda con cliente.
+const FORMA_PAGO_FIADO = 'CREDIT';
+// El gasto del negocio en Nortex es una salida manual de caja con esta
+// categoría: la misma ruta que usa el POS. Nortex crea el Expense (rubro
+// OPERATIONAL en el reporte de gastos) y el asiento.
+export const CATEGORIA_GASTO = 'GASTO_OPERATIVO';
+export const RUBRO_GASTO_DE_CAJA = 'OPERATIONAL';
 
 /** El número que informó Nortex, o null si lo que vino no es un número (ver hayNumero). */
 function num(v) {
@@ -54,6 +62,33 @@ function producto(p) {
     stock: num(p.stock),
     unidad: p.unit ?? null,
     sku: p.sku ?? null,
+  };
+}
+
+function cliente(c) {
+  return {
+    id: c.id,
+    nombre: c.name,
+    limite: num(c.creditLimit),
+    deuda: num(c.currentDebt),
+    bloqueado: c.isBlocked === true,
+  };
+}
+
+function movimiento(m, dia) {
+  return {
+    id: m.id,
+    tipo: m.type ?? null,
+    categoria: m.category ?? null,
+    moneda: m.currency ?? null,
+    monto: num(m.amount),
+    concepto: typeof m.description === 'string' ? m.description : null,
+    anulado: m.isVoided === true,
+    gastoId: m.expenseId ?? null,
+    turnoId: m.shiftId ?? null,
+    fecha: m.createdAt ?? null,
+    dia: m.createdAt ? dia(m.createdAt) : null,
+    diaAnulacion: m.voidedAt ? dia(m.voidedAt) : null,
   };
 }
 
@@ -183,8 +218,9 @@ export function puertoNortexApi(sesion, { transport = globalThis.fetch, ahora = 
       };
     },
 
-    async registrarVenta({ items, formaPago }) {
-      const metodo = FORMA_PAGO[formaPago];
+    async registrarVenta({ items, formaPago, clienteId }) {
+      // «credito» solo existe con cliente: sin él Nortex rechaza y acá ni se intenta.
+      const metodo = formaPago === 'credito' ? (clienteId ? FORMA_PAGO_FIADO : undefined) : FORMA_PAGO[formaPago];
       if (!metodo) throw new RutaEscrituraNoDisponible(`registrarVenta con forma de pago «${formaPago}»`);
       const venta = await pedir('POST', '/api/sales', {
         // El precio NO se manda: Nortex lo resuelve e ignora el del cliente.
@@ -197,6 +233,7 @@ export function puertoNortexApi(sesion, { transport = globalThis.fetch, ahora = 
           ...(i.lineaId ? { quotationItemId: i.lineaId } : {}),
         })),
         paymentMethod: metodo,
+        ...(metodo === FORMA_PAGO_FIADO ? { customerId: clienteId } : {}),
       });
       const v = venta?.sale ?? venta;
       return {
@@ -258,12 +295,157 @@ export function puertoNortexApi(sesion, { transport = globalThis.fetch, ahora = 
       return { total: r.total, cantidad: r.cantidad };
     },
 
-    // Fiados: fuera de este encargo. Fallan cerrado en vez de simular.
-    async anotarFiado() {
-      throw new RutaEscrituraNoDisponible('anotarFiado');
+    // ── Fiado: venta a crédito (POST /api/sales con CREDIT + customerId) ──
+
+    /** Cliente por nombre EXACTO (sin tildes ni mayúsculas). Varios -> `.ambiguo`. Ninguno -> null. */
+    async buscarCliente(nombre) {
+      const lista = await pedir('GET', `/api/customers?search=${encodeURIComponent(String(nombre).trim())}`);
+      const exactos = (Array.isArray(lista) ? lista : []).filter((c) => claveNombre(c.name) === claveNombre(nombre));
+      if (exactos.length === 0) return null;
+      const primero = cliente(exactos[0]);
+      return exactos.length === 1 ? primero : { ...primero, ambiguo: exactos.map(cliente) };
     },
-    async leerFiado() {
-      throw new RutaEscrituraNoDisponible('leerFiado');
+
+    /** Relectura del cliente por ID (Nortex lista por búsqueda: se busca por su nombre y se elige el ID). */
+    async leerCliente(id, nombre) {
+      const lista = await pedir('GET', `/api/customers?search=${encodeURIComponent(String(nombre ?? '').trim())}&pageSize=100&page=1`);
+      const c = (Array.isArray(lista) ? lista : (lista?.customers ?? [])).find((x) => x.id === id);
+      return c ? cliente(c) : null;
+    },
+
+    /** Relectura de una venta por ID, tal cual la guarda Nortex (GET /api/sales/search). */
+    async leerVenta(id) {
+      let v;
+      try {
+        v = await pedir('GET', `/api/sales/search?q=${encodeURIComponent(id)}`);
+      } catch (err) {
+        if (err instanceof NortexHttpError && err.status === 404) return null;
+        throw err;
+      }
+      if (!v || v.id !== id) return null;
+      return {
+        id: v.id,
+        total: num(v.total),
+        saldo: num(v.balance),
+        estado: v.status ?? null,
+        formaPago: v.paymentMethod ?? null,
+        clienteId: v.customerId ?? v.customer?.id ?? null,
+        cliente: v.customer?.name ?? null,
+        vence: v.dueDate ?? null,
+        lineas: (Array.isArray(v.items) ? v.items : []).map((l) => ({
+          productoId: l.productId,
+          cantidad: num(l.quantity),
+          precio: num(l.priceAtSale),
+        })),
+      };
+    },
+
+    // ── Gasto: salida de caja GASTO_OPERATIVO (POST /api/cash-movements) ──
+
+    /** Efectivo de la gaveta, como lo calcula Nortex (GET /api/cash-movements/balance). */
+    async saldoCaja() {
+      const b = await pedir('GET', '/api/cash-movements/balance');
+      return {
+        hayTurno: b?.hasOpenShift === true,
+        turnoPropio: b?.esTurnoPropio === true,
+        turnoId: b?.shiftId ?? null,
+        efectivo: num(b?.balance),
+      };
+    },
+
+    async registrarGasto({ concepto, monto }) {
+      const m = await pedir('POST', '/api/cash-movements', {
+        type: 'OUT',
+        amount: monto,
+        currency: 'NIO',
+        category: CATEGORIA_GASTO,
+        description: concepto,
+      });
+      if (!m?.id) throw new NortexHttpError('POST', '/api/cash-movements', 200, 'la respuesta no trae el ID del movimiento');
+      return { id: m.id };
+    },
+
+    /** Relectura del gasto por ID entre los movimientos del turno (las filas de venta no cuentan). */
+    async leerGasto(id) {
+      const lista = await pedir('GET', '/api/cash-movements');
+      const m = (Array.isArray(lista) ? lista : []).find((x) => x.id === id && x.origen !== 'VENTA');
+      return m ? movimiento(m, (f) => fechaNegocio(new Date(f))) : null;
+    },
+
+    // ── El día entero: agregados de Nortex + los registros uno por uno ──
+
+    /**
+     * Ventas, gastos, fiado y caja del día del negocio. Trae los AGREGADOS que
+     * calcula Nortex y, al lado, los REGISTROS individuales (ventas una por una,
+     * movimientos de gasto, deudas abiertas). No suma nada: cuadrar unos contra
+     * otros es trabajo del ejecutor.
+     */
+    async diaCompleto() {
+      const hoy = fechaNegocio(ahora());
+      const rango = `startDate=${hoy}&endDate=${hoy}`;
+      const dia = (f) => fechaNegocio(new Date(f));
+      const rep = await pedir('GET', `/api/reports/sales?${rango}`);
+      const s = rep?.summary ?? {};
+      const registros = [];
+      let informados = null;
+      for (let pagina = 1, paginas = 1; pagina <= paginas; pagina += 1) {
+        const t = await pedir('GET', `/api/reports/sales/transactions?${rango}&page=${pagina}&pageSize=100`);
+        informados = num(t?.total);
+        paginas = hayNumero(t?.totalPages) ? Number(t.totalPages) : 1;
+        if (paginas > 50) throw new NortexHttpError('GET', '/api/reports/sales/transactions', 200, 'demasiadas páginas de ventas para un día');
+        for (const v of Array.isArray(t?.items) ? t.items : []) {
+          registros.push({
+            id: v.id,
+            factura: v.invoice ?? null,
+            total: num(v.total),
+            metodo: v.paymentMethod ?? null,
+            estado: v.status ?? null,
+            clienteId: v.customer?.id ?? null,
+            cliente: v.customer?.name ?? null,
+            fecha: v.createdAt ?? null,
+          });
+        }
+      }
+      const g = await pedir('GET', `/api/reports/expenses?${rango}`);
+      const movs = await pedir('GET', '/api/cash-movements');
+      const deudores = await pedir('GET', '/api/credits/debtors');
+      const caja = await puerto.saldoCaja();
+      return {
+        fecha: hoy,
+        ventas: {
+          total: num(s.grossSales),
+          cantidad: num(s.transactionCount),
+          porForma: (Array.isArray(rep?.paymentMethods) ? rep.paymentMethods : []).map((m) => ({
+            metodo: m.method ?? null,
+            forma: m.label ?? m.method ?? null,
+            ventas: num(m.transactionCount),
+            total: num(m.grossSales),
+          })),
+          registros,
+          registrosInformados: informados,
+        },
+        gastos: {
+          total: num(g?.totalExpenses),
+          cantidad: num(g?.count),
+          // Nortex agrupa los gastos por rubro: OPERATIONAL son los de caja
+          // (los únicos con registro legible uno por uno); nómina, compras y
+          // demás llegan solo como total del rubro.
+          porRubro: Object.entries(g?.byCategory && typeof g.byCategory === 'object' ? g.byCategory : {}).map(([rubro, total]) => ({ rubro, total: num(total) })),
+          registros: (Array.isArray(movs) ? movs : [])
+            .filter((m) => m.origen !== 'VENTA' && m.type === 'OUT' && m.category === CATEGORIA_GASTO)
+            .map((m) => movimiento(m, dia)),
+        },
+        fiado: {
+          pendientes: (Array.isArray(deudores) ? deudores : []).map((d) => ({
+            ventaId: d.id,
+            cliente: d.customerName ?? null,
+            total: num(d.total),
+            saldo: num(d.balance),
+            fecha: d.date ?? null,
+          })),
+        },
+        caja,
+      };
     },
   };
   return puerto;
