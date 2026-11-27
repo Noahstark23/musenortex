@@ -1,7 +1,8 @@
 // Presupuesto y traza de uso de Muse Ember.
 //
-// El acumulado se deriva SIEMPRE de la traza en disco (suma de `cost_usd`),
-// así el tope sobrevive reinicios del proceso.
+// El acumulado se deriva SIEMPRE del disco: la suma de `cost_usd` de la traza
+// más las reservas abiertas del diario `<traza>.reservas.jsonl`. Así el tope
+// sobrevive reinicios y respuestas perdidas.
 //
 // Para que las sumas sean exactas se trabaja en enteros: la unidad interna es
 // 1e-7 USD (una décima de micro-dólar), que es justo lo que cuesta un token de
@@ -161,9 +162,109 @@ export function readTrace(tracePath) {
   return entries;
 }
 
-/** Acumulado gastado según la traza en disco, en unidades enteras. */
-export function readTotalUnits(tracePath) {
+/** Lo anotado en la traza, sin reservas, en unidades enteras. */
+function unidadesAnotadas(tracePath) {
   return readTrace(tracePath).reduce((sum, e) => sum + usdToUnits(e.cost_usd), 0);
+}
+
+// ── Reservas durables (juez JZ1) ───────────────────────────────────────────
+// Antes de cada llamada se anota en `<traza>.reservas.jsonl` una reserva con el
+// id de la llamada y lo PEOR que puede costar. La reserva cuenta como gastada
+// hasta que una línea posterior con el mismo id la cierre:
+//   - `cobrada`: el gasto real ya está en la traza;
+//   - `sin_respuesta`: se envió y el resultado no volvió; la traza lleva la
+//     reserva entera como gasto (contabilidad pesimista);
+//   - `liberada`: el proveedor la rechazó sin procesarla (HTTP 4xx).
+// Una reserva que nadie cerró (corte de luz, proceso muerto) sigue contando.
+// El diario es de solo agregar; un id que ya figura no se vuelve a enviar.
+
+export const ESTADOS_DE_CIERRE = ['cobrada', 'sin_respuesta', 'liberada'];
+
+export function rutaReservas(tracePath) {
+  return `${tracePath}.reservas.jsonl`;
+}
+
+/** Lee el diario de reservas. Si no existe, []. Si está ilegible, bloquea (TraceCorrupt). */
+export function readReservas(tracePath) {
+  const ruta = rutaReservas(tracePath);
+  if (!existsSync(ruta)) return [];
+  const lineas = [];
+  readFileSync(ruta, 'utf8').split('\n').forEach((line, i) => {
+    if (line.trim() === '') return;
+    let e;
+    try {
+      e = JSON.parse(line);
+    } catch {
+      throw new TraceCorrupt(ruta, i + 1, 'no es JSON válido');
+    }
+    const estadoOk = e?.estado === 'reservada' || ESTADOS_DE_CIERRE.includes(e?.estado);
+    if (!e || typeof e.call_id !== 'string' || e.call_id === '' || !estadoOk) {
+      throw new TraceCorrupt(ruta, i + 1, 'falta call_id o un estado conocido');
+    }
+    if (e.estado === 'reservada' && (!Number.isInteger(e.reserva_units) || e.reserva_units < 0)) {
+      throw new TraceCorrupt(ruta, i + 1, 'falta un reserva_units entero ≥ 0');
+    }
+    lineas.push(e);
+  });
+  return lineas;
+}
+
+/** Estado actual de un id de llamada en el diario (`null` si nunca se reservó). */
+export function estadoDeLlamada(tracePath, callId) {
+  let estado = null;
+  for (const e of readReservas(tracePath)) if (e.call_id === callId) estado = e.estado;
+  return estado;
+}
+
+/** Reservas tomadas y todavía sin cerrar: cuentan como gastadas. */
+export function reservasAbiertas(tracePath) {
+  const abiertas = new Map();
+  for (const e of readReservas(tracePath)) {
+    if (e.estado === 'reservada') abiertas.set(e.call_id, e);
+    else abiertas.delete(e.call_id);
+  }
+  return [...abiertas.values()];
+}
+
+function agregarAlDiario(tracePath, linea) {
+  mkdirSync(dirname(tracePath), { recursive: true });
+  appendFileSync(rutaReservas(tracePath), JSON.stringify(linea) + '\n', 'utf8');
+  return linea;
+}
+
+/**
+ * Anota la reserva de una llamada ANTES de enviarla. Lanza si el id ya figura
+ * en el diario: un id se reserva (y se envía) una sola vez.
+ */
+export function reservar(tracePath, { callId, reservaUnits: units, tokensInMax, tokensOutMax, promptSummary, model, now = new Date() }) {
+  if (estadoDeLlamada(tracePath, callId) !== null) throw new Error(`La llamada ${callId} ya tiene reserva`);
+  return agregarAlDiario(tracePath, {
+    ts: now.toISOString(),
+    call_id: callId,
+    estado: 'reservada',
+    reserva_units: units,
+    reserva_usd: unitsToUsd(units),
+    tokens_in_max: tokensInMax,
+    tokens_out_max: tokensOutMax,
+    model,
+    prompt_summary: promptSummary,
+  });
+}
+
+/** Cierra la reserva de una llamada con uno de ESTADOS_DE_CIERRE. */
+export function cerrarReserva(tracePath, callId, estado, { now = new Date(), ...extra } = {}) {
+  if (!ESTADOS_DE_CIERRE.includes(estado)) throw new TypeError(`Estado de cierre desconocido: ${estado}`);
+  return agregarAlDiario(tracePath, { ts: now.toISOString(), call_id: callId, estado, ...extra });
+}
+
+/**
+ * Acumulado gastado, en unidades enteras: lo anotado en la traza MÁS las
+ * reservas abiertas (llamadas en vuelo o cuyo final nadie anotó). `sinContar`
+ * excluye la reserva de un id (el de la llamada que se está por anotar).
+ */
+export function readTotalUnits(tracePath, { sinContar } = {}) {
+  const reservado = reservasAbiertas(tracePath).reduce((sum, r) => sum + (r.call_id === sinContar ? 0 : r.reserva_units), 0);
+  return unidadesAnotadas(tracePath) + reservado;
 }
 
 /** Acumulado gastado según la traza en disco, en USD. */
@@ -193,15 +294,19 @@ export function asegurarTrazaEscribible(tracePath) {
   const dir = dirname(tracePath);
   mkdirSync(dir, { recursive: true });
   accessSync(existsSync(tracePath) ? tracePath : dir, constants.W_OK);
+  const diario = rutaReservas(tracePath);
+  accessSync(existsSync(diario) ? diario : dir, constants.W_OK);
 }
 
 /**
  * Agrega UNA línea JSON a la traza y devuelve la entrada escrita.
- * `total_usd` es el acumulado en disco tras esta llamada.
+ * `total_usd` es el acumulado en disco tras esta llamada (incluye las reservas
+ * abiertas de OTRAS llamadas).
  */
-export function appendUsage(tracePath, { promptSummary, model, tokensIn, tokensOut, now = new Date(), extra = {} }) {
+export function appendUsage(tracePath, { promptSummary, model, tokensIn, tokensOut, now = new Date(), extra = {}, callId }) {
   const units = costUnits(tokensIn, tokensOut);
-  const totalUnits = readTotalUnits(tracePath) + units;
+  // La reserva de ESTA llamada se reemplaza por su costo: no se cuenta dos veces.
+  const totalUnits = readTotalUnits(tracePath, { sinContar: callId }) + units;
   const entry = {
     ts: now.toISOString(),
     prompt_summary: promptSummary,

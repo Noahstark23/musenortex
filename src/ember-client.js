@@ -1,20 +1,26 @@
 // Cliente medido de Muse Ember (chat completions, Meta Model API).
 //
 // - La llave sale SOLO de la variable de entorno META_MODEL_API_KEY.
-// - Antes de cada llamada se verifica el tope contra la traza en disco.
-// - Cada llamada exitosa agrega una línea a la traza con su costo.
+// - Antes de cada llamada se verifica el tope contra la traza en disco y se
+//   anota una reserva durable con el id de la llamada (lo peor que puede costar).
+// - Cada llamada exitosa agrega una línea a la traza con su costo. Una llamada
+//   enviada cuyo resultado no vuelve se anota como gastada por la reserva entera.
 // - El transporte es inyectable: los tests usan uno falso.
 
 import {
   appendUsage,
   asegurarTrazaEscribible,
   assertWithinBudget,
+  cerrarReserva,
+  estadoDeLlamada,
   readTotalUsd,
+  reservar,
   reservaUnits,
   resolveBudgetCapUsd,
   resolveTracePath,
   tomarCandado,
 } from './budget.js';
+import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 
 export { BudgetExceeded, TraceCorrupt, TrazaOcupada } from './budget.js';
@@ -64,6 +70,39 @@ export class TrazaNoEscribible extends Error {
   }
 }
 
+/**
+ * El id de llamada ya se usó: esa llamada ya se reservó (y, salvo rechazo
+ * previo, se envió). No se reenvía: el mismo id no se cobra dos veces.
+ */
+export class LlamadaRepetida extends Error {
+  constructor(callId, estado) {
+    const que = {
+      cobrada: 'ya se hizo y su gasto está anotado',
+      sin_respuesta: 'ya se envió, su resultado no volvió y quedó anotada como gastada',
+      reservada: 'ya tiene una reserva abierta (está en vuelo o su final no se anotó) que cuenta como gastada',
+      liberada: 'ya se intentó y el proveedor la rechazó',
+    }[estado] ?? `ya figura como ${estado}`;
+    super(`La llamada ${callId} ${que}. NO se reenvía ni se cobra otra vez; un reintento es una llamada nueva, con otro id.`);
+    this.name = 'LlamadaRepetida';
+    this.code = 'LLAMADA_REPETIDA';
+    this.callId = callId;
+    this.estado = estado;
+  }
+}
+
+/** Qué pasó con la reserva cuando la llamada falló después de enviarse. */
+function marcarGasto(err, callId, reservaUsd, anotada) {
+  try {
+    err.callId = callId;
+    err.contabilizada = true;
+    err.reservaUsd = reservaUsd;
+    err.anotadaEnTraza = anotada;
+  } catch {
+    // un error congelado no se puede marcar; el gasto igual quedó contado
+  }
+  return err;
+}
+
 export class EmberHttpError extends Error {
   constructor(status, bodySnippet) {
     super(`Ember respondió HTTP ${status}: ${bodySnippet}`);
@@ -95,11 +134,6 @@ export function summarizePrompt(messages, secret) {
   const last = [...list].reverse().find((m) => m?.role === 'user') ?? list[list.length - 1];
   const flat = redact(textOf(last?.content), secret).replace(/\s+/g, ' ').trim();
   return flat.length > PROMPT_SUMMARY_MAX ? flat.slice(0, PROMPT_SUMMARY_MAX - 1) + '…' : flat;
-}
-
-/** Estimación conservadora (≈3 caracteres por token) si la API no informa `usage`. */
-function estimateTokens(text) {
-  return Math.ceil(text.length / 3);
 }
 
 export class EmberClient {
@@ -144,6 +178,8 @@ export class EmberClient {
    * @param {Array}  req.messages
    * @param {Array}  [req.tools]
    * @param {number} req.max_tokens  Obligatorio: techo de salida; entra en la reserva del tope.
+   * @param {string} [req.call_id]   Id de la llamada (default: uno nuevo). No viaja al proveedor.
+   *   Un id ya usado sobre esta traza lanza LlamadaRepetida sin llamar ni cobrar.
    * @param {object} [req.extra]  Otros campos del cuerpo (temperature, tool_choice…).
    * @returns {Promise<{response: object, usage: object}>} respuesta cruda + línea de traza escrita.
    */
@@ -158,10 +194,14 @@ export class EmberClient {
     return run;
   }
 
-  async _chat({ messages, tools, model, ...extra } = {}) {
+  async _chat({ messages, tools, model, call_id: callIdPedido, ...extra } = {}) {
     if (!Array.isArray(messages) || messages.length === 0) {
       throw new TypeError('chat() necesita un arreglo `messages` no vacío');
     }
+    if (callIdPedido !== undefined && (typeof callIdPedido !== 'string' || callIdPedido.trim() === '')) {
+      throw new TypeError('call_id debe ser un texto no vacío');
+    }
+    const callId = callIdPedido ?? randomUUID();
 
     // 1) Sin llave no se intenta nada.
     const apiKey = this.env[API_KEY_ENV];
@@ -195,25 +235,72 @@ export class EmberClient {
       return new TrazaNoEscribible(this.tracePath, err, { llamadaHecha: true });
     };
     try {
-      // 4) Corte duro: el acumulado sale de la traza en disco. Primero lo ya
-      //    gastado; después se le suma lo PEOR que puede costar esta llamada
-      //    (que por eso necesita max_tokens) y, si no entra, no se llama.
+      // 4) Un id ya usado no se reenvía: el mismo id no se cobra dos veces.
+      const estadoPrevio = estadoDeLlamada(this.tracePath, callId);
+      if (estadoPrevio !== null) throw new LlamadaRepetida(callId, estadoPrevio);
+
+      // 5) Corte duro: el acumulado sale del disco (traza + reservas abiertas).
+      //    Primero lo ya gastado; después se le suma lo PEOR que puede costar
+      //    esta llamada (que por eso necesita max_tokens) y, si no entra, no
+      //    se llama.
       assertWithinBudget(this.tracePath, this.budgetCapUsd);
       const usedModel = model ?? this.model;
       const body = { model: usedModel, messages, ...extra };
       if (tools?.length) body.tools = tools;
       if (!Number.isInteger(body.max_tokens) || body.max_tokens <= 0) throw new MaxTokensRequerido(body.max_tokens);
-      assertWithinBudget(this.tracePath, this.budgetCapUsd, reservaUnits(body, body.max_tokens));
+      const cuerpo = JSON.stringify(body);
+      const tokensInMax = Buffer.byteLength(cuerpo, 'utf8');
+      const reserva = reservaUnits(body, body.max_tokens);
+      assertWithinBudget(this.tracePath, this.budgetCapUsd, reserva);
 
-      // 5) Llamada.
-      const res = await this.transport(`${this.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify(body),
-      });
+      // 6) Reserva durable, ANTES de enviar (juez JZ1): desde acá esta llamada
+      //    cuenta como gastada por lo peor que puede costar, para esta y para
+      //    cualquier otra instancia, hasta que se anote cómo terminó.
+      const promptSummary = summarizePrompt(messages, apiKey);
+      try {
+        reservar(this.tracePath, { callId, reservaUnits: reserva, tokensInMax, tokensOutMax: body.max_tokens, promptSummary, model: usedModel, now: this.now() });
+      } catch (err) {
+        throw new TrazaNoEscribible(this.tracePath, err);
+      }
+      const reservaUsd = reserva / 1e7;
+      // Se envió y no se sabe cuánto costó: la reserva entera pasa a la traza
+      // como gasto. Si ni eso se puede anotar, la reserva queda abierta en el
+      // diario y sigue contando: nunca se libera en silencio.
+      const anotarSinRespuesta = (motivo) => {
+        try {
+          appendUsage(this.tracePath, {
+            promptSummary,
+            model: usedModel,
+            tokensIn: tokensInMax,
+            tokensOut: body.max_tokens,
+            now: this.now(),
+            extra: { usage_estimated: true, sin_respuesta: true, call_id: callId, motivo: redact(String(motivo), apiKey).slice(0, 200) },
+            callId,
+          });
+          cerrarReserva(this.tracePath, callId, 'sin_respuesta', { now: this.now() });
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
+      // 7) Llamada.
+      let res;
+      try {
+        res = await this.transport(`${this.baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: cuerpo,
+        });
+      } catch (err) {
+        // El transporte falló: no se puede saber si el proveedor llegó a
+        // procesarla (y cobrarla). Se contabiliza como gastada.
+        const motivo = `transporte: ${err?.name ?? 'error'}: ${err?.message ?? err}${err?.cause?.code ? ` (${err.cause.code})` : ''}`;
+        throw marcarGasto(err, callId, reservaUsd, anotarSinRespuesta(motivo));
+      }
 
       if (!res.ok) {
         let snippet = '';
@@ -222,7 +309,20 @@ export class EmberClient {
         } catch {
           // sin cuerpo legible
         }
-        throw new EmberHttpError(res.status, snippet);
+        const httpError = new EmberHttpError(res.status, snippet);
+        if (res.status >= 400 && res.status < 500) {
+          // Rechazo explícito del proveedor (llave, formato, límite): no la
+          // procesó. La reserva se libera, y queda escrito que se liberó.
+          try {
+            cerrarReserva(this.tracePath, callId, 'liberada', { now: this.now(), http_status: res.status });
+          } catch {
+            // no se pudo anotar la liberación: la reserva sigue contando
+          }
+          httpError.callId = callId;
+          throw httpError;
+        }
+        // 5xx u otro estado: pudo haberse procesado antes de fallar. Gastada.
+        throw marcarGasto(httpError, callId, reservaUsd, anotarSinRespuesta(`HTTP ${res.status}`));
       }
 
       // Un 200 que no se puede leer es una llamada hecha cuyo uso no se conoce.
@@ -233,18 +333,20 @@ export class EmberClient {
         throw hechaSinAnotar(err);
       }
 
-      // 6) Traza: una línea por llamada exitosa.
+      // 8) Traza: una línea por llamada exitosa. Sin `usage` del proveedor no
+      //    se sabe cuánto costó: se cobra la reserva entera (juez JZ2), nunca
+      //    una estimación menor que devuelva saldo que pudo haberse gastado.
       const reported = response?.usage;
-      const hasUsage = Number.isInteger(reported?.prompt_tokens) && Number.isInteger(reported?.completion_tokens);
-      const tokensIn = hasUsage ? reported.prompt_tokens : estimateTokens(JSON.stringify(body));
-      const tokensOut = hasUsage
-        ? reported.completion_tokens
-        : estimateTokens(JSON.stringify(response?.choices ?? response ?? ''));
+      const hasUsage = Number.isInteger(reported?.prompt_tokens) && reported.prompt_tokens >= 0
+        && Number.isInteger(reported?.completion_tokens) && reported.completion_tokens >= 0;
+      const tokensIn = hasUsage ? reported.prompt_tokens : tokensInMax;
+      const tokensOut = hasUsage ? reported.completion_tokens : body.max_tokens;
 
       let usage;
       try {
         usage = appendUsage(this.tracePath, {
-          promptSummary: summarizePrompt(messages, apiKey),
+          callId,
+          promptSummary,
           model: response?.model ?? usedModel,
           tokensIn,
           tokensOut,
@@ -255,8 +357,14 @@ export class EmberClient {
       } catch (err) {
         throw hechaSinAnotar(err);
       }
+      try {
+        cerrarReserva(this.tracePath, callId, 'cobrada', { now: this.now(), cost_usd: usage.cost_usd });
+      } catch {
+        // El gasto real ya está en la traza; sin cierre, la reserva además
+        // sigue contando (de más, nunca de menos).
+      }
 
-      return { response, usage };
+      return { response, usage, callId };
     } finally {
       if (!sinAnotar) soltar();
     }

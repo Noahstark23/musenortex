@@ -11,7 +11,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DEFAULT_BUDGET_CAP_USD, readTrace, unitsToUsd, usdToUnits } from './budget.js';
+import { DEFAULT_BUDGET_CAP_USD, readTrace, reservasAbiertas, unitsToUsd, usdToUnits } from './budget.js';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -27,8 +27,11 @@ function celda(texto) {
 }
 
 /** Arma el resumen legible (Markdown) a partir de las líneas de la traza. */
-export function renderResumenGasto(entries, capUsd = DEFAULT_BUDGET_CAP_USD) {
-  const totalUnits = entries.reduce((s, e) => s + usdToUnits(e.cost_usd), 0);
+export function renderResumenGasto(entries, capUsd = DEFAULT_BUDGET_CAP_USD, abiertas = []) {
+  // Las reservas abiertas (llamadas en vuelo o cuyo final nadie anotó) cuentan
+  // como gastadas: el corte las suma, así que el resumen también.
+  const reservadoUnits = abiertas.reduce((s, r) => s + r.reserva_units, 0);
+  const totalUnits = entries.reduce((s, e) => s + usdToUnits(e.cost_usd), 0) + reservadoUnits;
   const total = unitsToUsd(totalUnits);
   const tokensIn = entries.reduce((s, e) => s + (e.tokens_in ?? 0), 0);
   const tokensOut = entries.reduce((s, e) => s + (e.tokens_out ?? 0), 0);
@@ -42,6 +45,9 @@ export function renderResumenGasto(entries, capUsd = DEFAULT_BUDGET_CAP_USD) {
     `- Llamadas registradas: **${entries.length}**`,
     `- Tokens de entrada / salida: **${tokensIn}** / **${tokensOut}**`,
     `- Gasto acumulado: **${usd(total)}**`,
+    ...(abiertas.length
+      ? [`- Reservas abiertas (llamadas sin final anotado, contadas como gastadas): **${abiertas.length}** por **${usd(unitsToUsd(reservadoUnits))}** — ${abiertas.map((r) => `\`${celda(r.call_id)}\``).join(', ')}`]
+      : []),
     `- Corte: **US$${capUsd.toFixed(2)}** · margen restante: **${usd(restante)}**`,
     `- Estado: **${total >= capUsd ? 'CORTE ALCANZADO: el asistente se detiene' : 'dentro del presupuesto'}**`,
     '',
@@ -57,7 +63,7 @@ export function renderResumenGasto(entries, capUsd = DEFAULT_BUDGET_CAP_USD) {
     '| ---: | --- | --- | --- | ---: | ---: | ---: | ---: |',
   );
   entries.forEach((e, i) => {
-    const estimado = e.usage_estimated ? ' (estimado)' : '';
+    const estimado = e.sin_respuesta ? ' (sin respuesta: reserva entera)' : e.usage_estimated ? ' (sin usage: reserva entera)' : '';
     lines.push(
       `| ${i + 1} | ${celda(e.ts)} | ${celda(e.model)} | ${celda(e.prompt_summary)} | ${e.tokens_in} | ${e.tokens_out} | ${usd(e.cost_usd)}${estimado} | ${usd(e.total_usd)} |`,
     );
@@ -72,7 +78,7 @@ export function escribirResumenGasto(
   resumenPath = RESUMEN_GASTO_PATH,
   capUsd = DEFAULT_BUDGET_CAP_USD,
 ) {
-  const texto = renderResumenGasto(readTrace(tracePath), capUsd);
+  const texto = renderResumenGasto(readTrace(tracePath), capUsd, reservasAbiertas(tracePath));
   writeFileSync(resumenPath, texto, 'utf8');
   return texto;
 }
