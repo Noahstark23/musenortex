@@ -24,7 +24,11 @@ import { GuiaPrimeraVenta } from './guia.js';
 import { getTool } from './tools.js';
 
 export const HERRAMIENTAS_ACTIVAS = ['agregar_producto', 'registrar_venta', 'anotar_fiado', 'ventas_de_hoy'];
-export const MAX_TOKENS_RESPUESTA = 300;
+// Muse Ember razona antes de responder y ese razonamiento sale del mismo
+// max_tokens: con 300 gastó 298 en razonar y cortó sin tool_calls (corrida 086,
+// 2026-11-27; medido: ~570 de razonamiento + ~125 de respuesta). El techo entra
+// entero en la reserva del tope: 4000 tokens de salida son US$0,002 por llamada.
+export const MAX_TOKENS_RESPUESTA = 4000;
 
 export const SYSTEM_PROMPT = [
   'Sos el asistente de un negocio que usa Nortex. El dueño te habla y vos hacés el trabajo con las herramientas.',

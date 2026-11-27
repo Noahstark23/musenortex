@@ -31,7 +31,8 @@ export { BudgetExceeded, TraceCorrupt, TrazaOcupada } from './budget.js';
 const COLAS = new Map();
 
 export const DEFAULT_BASE_URL = 'https://api.meta.ai/v1';
-export const DEFAULT_MODEL = 'muse-ember';
+// ID que lista GET /v1/models (verificado en vivo el 2026-11-27; «muse-ember» a secas da 404).
+export const DEFAULT_MODEL = 'muse-ember-1.0';
 export const API_KEY_ENV = 'META_MODEL_API_KEY';
 const PROMPT_SUMMARY_MAX = 120;
 

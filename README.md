@@ -64,11 +64,11 @@ Configuración, toda por variables de entorno:
 | --- | --- | --- |
 | `META_MODEL_API_KEY` | — (obligatoria) | Llave de la Meta Model API. Se lee **solo** del entorno. |
 | `META_MODEL_API_BASE` | `https://api.meta.ai/v1` | Base URL de la API. |
-| `EMBER_MODEL` | `muse-ember` | ID del modelo. |
+| `EMBER_MODEL` | `muse-ember-1.0` | ID del modelo. |
 | `EMBER_TRACE_PATH` | `./trace/usage.jsonl` | Archivo de traza de uso. |
 | `EMBER_BUDGET_CAP_USD` | `8.00` | Tope duro de gasto acumulado. Se puede bajar; un valor mayor a 8.00 se rechaza. |
 
-> **Nota sobre el modelo:** `muse-ember` es un valor provisional. El ID exacto del modelo (y la base URL) se **confirman en el Paso 0** contra la cuenta de Noel antes de la primera llamada viva.
+> **Nota sobre el modelo:** `muse-ember-1.0` es el ID que lista `GET /v1/models` con la llave de la casa (verificado en vivo el 2026-11-27; `muse-ember` a secas responde 404 `model_not_found`). El modelo razona antes de responder y ese razonamiento se cobra como salida y cuenta dentro de `max_tokens`: el asistente pide un techo de 4000 por llamada.
 
 Garantías:
 

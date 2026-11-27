@@ -40,7 +40,7 @@ test('config: defaults de base URL, modelo y tope', (t) => {
   assert.equal(client.baseUrl, DEFAULT_BASE_URL);
   assert.equal(client.baseUrl, 'https://api.meta.ai/v1');
   assert.equal(client.model, DEFAULT_MODEL);
-  assert.equal(client.model, 'muse-ember');
+  assert.equal(client.model, 'muse-ember-1.0');
   assert.equal(client.budgetCapUsd, 8);
 });
 
@@ -88,7 +88,7 @@ test('llamada: arma la petición de chat completions y traza una línea', async 
   assert.equal(calls[0].init.method, 'POST');
   assert.equal(calls[0].init.headers.Authorization, `Bearer ${FAKE_KEY}`);
   assert.deepEqual(JSON.parse(calls[0].init.body), {
-    model: 'muse-ember',
+    model: 'muse-ember-1.0',
     messages: MESSAGES,
     temperature: 0.2,
     max_tokens: 500,
