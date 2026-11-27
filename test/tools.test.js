@@ -5,9 +5,9 @@ import * as toolsModule from '../src/tools.js';
 import { TOOLS, getTool, requiresConfirmation, toolDefinitions } from '../src/tools.js';
 
 const READS = ['ventas_de_hoy', 'stock_bajo', 'productos_top'];
-const ACTIONS = ['agregar_producto', 'registrar_venta', 'anotar_fiado', 'configurar_negocio_alta'];
+const ACTIONS = ['agregar_producto', 'registrar_venta', 'registrar_gasto', 'anotar_fiado', 'configurar_negocio_alta'];
 
-test('herramientas: el registro expone exactamente las 7 del brief', () => {
+test('herramientas: el registro expone exactamente las 7 del brief más el gasto del 087', () => {
   assert.equal(Array.isArray(TOOLS), true);
   assert.deepEqual(TOOLS.map((t) => t.name).sort(), [...READS, ...ACTIONS].sort());
 });
@@ -39,7 +39,7 @@ test('herramientas: las acciones piden confirmación y apuntan solo al tenant De
 
 test('herramientas: cada definición tiene formato de función con JSON Schema', () => {
   const defs = toolDefinitions();
-  assert.equal(defs.length, 7);
+  assert.equal(defs.length, 8);
   for (const tool of TOOLS) {
     const def = tool.definition;
     assert.equal(def.type, 'function');

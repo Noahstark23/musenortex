@@ -171,9 +171,12 @@ test('nortex-api: un error HTTP sube con el código y el mensaje del servidor, s
   await assert.rejects(n.identidad(), (err) => err instanceof NortexHttpError && err.status === 401 && !err.message.includes('otro'));
 });
 
-test('nortex-api: fiados fallan cerrado (fuera de este encargo)', async () => {
-  const n = puertoNortexApi(SESION, { transport: nortexHttp().transport });
-  await assert.rejects(n.anotarFiado({}), { name: 'RutaEscrituraNoDisponible' });
+test('nortex-api: el fiado sin cliente falla cerrado sin salir a la red (087: la ruta real es la venta CREDIT con cliente)', async () => {
+  const h = nortexHttp();
+  const n = puertoNortexApi(SESION, { transport: h.transport });
+  await assert.rejects(n.registrarVenta({ items: [{ productoId: 'p1', cantidad: 1 }], formaPago: 'credito' }), { name: 'RutaEscrituraNoDisponible' });
+  assert.deepEqual(h.llamadas, []);
+  assert.equal(n.anotarFiado, undefined, 'ya no existe el método de fiado simulado');
 });
 
 test('nortex-api + ejecutores: agregar y vender de punta a punta sobre HTTP falso, con relectura', async () => {

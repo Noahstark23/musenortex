@@ -126,21 +126,36 @@ test('registrar_venta: sin número de factura o con total distinto, lanza Verifi
   await assert.rejects(ejecutar('registrar_venta', venta, nortex, ENV), VerificacionFallida);
 });
 
-test('anotar_fiado: anota y confirma releyendo', async () => {
-  const nortex = nortexFalso();
-  const r = await ejecutar('anotar_fiado', { cliente: 'Cliente Sintético Uno', monto: 150 }, nortex, ENV);
-  assert.deepEqual(nortex.escrituras, ['anotarFiado']);
-  assert.deepEqual(r.datos, { id: 'f1', cliente: 'Cliente Sintético Uno', monto: 150 });
-  assert.equal(r.mensaje, 'Listo. Fiado de C$150.00 anotado a Cliente Sintético Uno.');
+// 087: el fiado es una venta al crédito de Nortex (cliente + productos). Los
+// caminos de fallo contra la ruta real están en test/arco-087.test.js.
+const FIADO = { cliente: 'Cliente Sintético Uno', items: [{ producto: 'Jabón', cantidad: 3 }] };
+const conCliente = () => nortexFalso({
+  productos: [{ id: 'p1', nombre: 'Jabón', precio: 50, stock: 10, unidad: 'unidad' }],
+  clientes: [{ id: 'c1', nombre: 'Cliente Sintético Uno', limite: 500, deuda: 20 }],
+});
+
+test('anotar_fiado: anota una venta al crédito y confirma releyendo la venta y la deuda', async () => {
+  const nortex = conCliente();
+  const r = await ejecutar('anotar_fiado', FIADO, nortex, ENV);
+  assert.deepEqual(nortex.escrituras, ['registrarVenta']);
+  assert.deepEqual(
+    { id: r.datos.id, total: r.datos.total, saldo: r.datos.saldo, cliente: r.datos.cliente, deudaAntes: r.datos.deudaAntes, deudaDespues: r.datos.deudaDespues },
+    { id: 'v1', total: 150, saldo: 150, cliente: { id: 'c1', nombre: 'Cliente Sintético Uno' }, deudaAntes: 20, deudaDespues: 170 },
+  );
+  assert.equal(r.mensaje, 'Listo. Fiado anotado a Cliente Sintético Uno: factura F-0001 por C$150.00. Ahora debe C$170.00.');
 });
 
 test('anotar_fiado: si la relectura no coincide, lanza VerificacionFallida', async () => {
-  const nortex = nortexFalso();
-  nortex.leerFiado = async () => ({ id: 'f1', cliente: 'Cliente Sintético Uno', monto: 15 });
-  await assert.rejects(
-    ejecutar('anotar_fiado', { cliente: 'Cliente Sintético Uno', monto: 150 }, nortex, ENV),
-    VerificacionFallida,
-  );
+  const nortex = conCliente();
+  nortex.leerVenta = async () => ({ id: 'v1', formaPago: 'CREDIT', estado: 'CREDIT_PENDING', clienteId: 'c1', total: 150, saldo: 15, lineas: [{ productoId: 'p1', cantidad: 3, precio: 50 }] });
+  await assert.rejects(ejecutar('anotar_fiado', FIADO, nortex, ENV), VerificacionFallida);
+});
+
+test('anotar_fiado: un puerto sin la ruta de fiado falla cerrado, sin escribir', async () => {
+  const nortex = conCliente();
+  delete nortex.leerVenta;
+  await assert.rejects(ejecutar('anotar_fiado', FIADO, nortex, ENV), RutaEscrituraNoDisponible);
+  assert.deepEqual(nortex.escrituras, []);
 });
 
 test('ventas_de_hoy: devuelve el total real, incluida la venta recién registrada', async () => {
@@ -160,7 +175,8 @@ test('candado Demo: un tenant que no es el Demo no recibe NINGUNA escritura', as
       ejecutar('registrar_venta', { items: [{ producto: 'Jabón', cantidad: 1 }], forma_pago: 'efectivo' }, nortex, ENV),
       TenantNoEsDemo,
     );
-    await assert.rejects(ejecutar('anotar_fiado', { cliente: 'X', monto: 5 }, nortex, ENV), TenantNoEsDemo);
+    await assert.rejects(ejecutar('anotar_fiado', { cliente: 'X', items: [{ producto: 'Jabón', cantidad: 1 }] }, nortex, ENV), TenantNoEsDemo);
+    await assert.rejects(ejecutar('registrar_gasto', { concepto: 'hielo', monto: 5 }, nortex, ENV), TenantNoEsDemo);
     assert.deepEqual(nortex.escrituras, []);
   }
 });
@@ -179,7 +195,8 @@ test('puerto sin ruta: toda operación falla cerrado con RutaEscrituraNoDisponib
   await assert.rejects(nortex.crearProducto({}), RutaEscrituraNoDisponible);
   await assert.rejects(ejecutar('ventas_de_hoy', {}, nortex, ENV), RutaEscrituraNoDisponible);
   // En una escritura, el candado corta antes (no sabe quién es el tenant).
-  await assert.rejects(ejecutar('anotar_fiado', { cliente: 'X', monto: 5 }, nortex, ENV), TenantNoEsDemo);
+  await assert.rejects(ejecutar('anotar_fiado', { cliente: 'X', items: [{ producto: 'Jabón', cantidad: 1 }] }, nortex, ENV), TenantNoEsDemo);
+  await assert.rejects(ejecutar('registrar_gasto', { concepto: 'hielo', monto: 5 }, nortex, ENV), TenantNoEsDemo);
 });
 
 test('describirAccion: arma la pregunta de confirmación de cada acción', () => {
@@ -192,8 +209,12 @@ test('describirAccion: arma la pregunta de confirmación de cada acción', () =>
     'Voy a registrar una venta de 2 Jabón, pago en efectivo. ¿Confirma? (sí/no)',
   );
   assert.equal(
-    describirAccion('anotar_fiado', { cliente: 'Cliente Uno', monto: 150 }),
-    'Voy a anotar un fiado de C$150.00 a Cliente Uno. ¿Confirma? (sí/no)',
+    describirAccion('anotar_fiado', { cliente: 'Cliente Uno', clienteId: 'c1', deuda: 20, items: [{ producto: 'Jabón', cantidad: 3, precio: 50 }] }),
+    'Voy a anotar un fiado a Cliente Uno: 3 Jabón a C$50.00. Son C$150.00 al crédito. Hoy debe C$20.00 y quedará debiendo C$170.00. ¿Confirma? (sí/no)',
+  );
+  assert.equal(
+    describirAccion('registrar_gasto', { concepto: 'hielo', monto: 50, efectivo: 500 }),
+    'Voy a registrar un gasto de C$50.00 por «hielo», pagado con el efectivo de la caja (hay C$500.00). ¿Confirma? (sí/no)',
   );
   assert.throws(() => describirAccion('configurar_negocio_alta', {}), ArgumentosInvalidos);
 });

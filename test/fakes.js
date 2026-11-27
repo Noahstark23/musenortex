@@ -2,10 +2,11 @@
 // transporte falso de Ember que responde con llamadas a herramientas.
 
 /** Puerto de Nortex en memoria. Registra cada escritura en `escrituras`. */
-export function nortexFalso({ nombre = 'Pulpería La Demo', id = 't-demo', ventasPrevias = [], cajaAbierta = true, productos: iniciales = [] } = {}) {
+export function nortexFalso({ nombre = 'Pulpería La Demo', id = 't-demo', ventasPrevias = [], cajaAbierta = true, productos: iniciales = [], clientes: cartera = [] } = {}) {
   const productos = iniciales.map((p) => ({ ...p }));
   let turno = cajaAbierta ? { id: 's1', abiertoDesde: '2026-11-24T12:00:00.000Z' } : null;
-  const fiados = [];
+  // Clientes con crédito: { id, nombre, limite, deuda, bloqueado }. El fiado es una venta al crédito.
+  const clientes = cartera.map((c) => ({ bloqueado: false, ...c }));
   const ventas = [...ventasPrevias];
   const escrituras = [];
   // Proformas: no mueven dinero ni stock (por eso no van en `escrituras`),
@@ -17,7 +18,7 @@ export function nortexFalso({ nombre = 'Pulpería La Demo', id = 't-demo', venta
   const mismo = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
   return {
     productos,
-    fiados,
+    clientes,
     ventas,
     escrituras,
     cotizaciones,
@@ -79,7 +80,7 @@ export function nortexFalso({ nombre = 'Pulpería La Demo', id = 't-demo', venta
       cotizaciones.push(q);
       return structuredClone(q);
     },
-    async registrarVenta({ items }) {
+    async registrarVenta({ items, formaPago, clienteId }) {
       escrituras.push('registrarVenta');
       let total = 0;
       for (const i of items) {
@@ -89,19 +90,27 @@ export function nortexFalso({ nombre = 'Pulpería La Demo', id = 't-demo', venta
         total += i.cantidad * (foto ? foto.precio : i.precioUnitario);
       }
       const venta = { id: `v${ventas.length + 1}`, numeroFactura: `F-${String(ventas.length + 1).padStart(4, '0')}`, total };
+      if (formaPago === 'credito') {
+        // Como Nortex: venta CREDIT pendiente por el total, sumada a la deuda del cliente.
+        const c = clientes.find((x) => x.id === clienteId);
+        c.deuda += total;
+        Object.assign(venta, { formaPago: 'CREDIT', estado: 'CREDIT_PENDING', saldo: total, clienteId, lineas: items.map((i) => ({ productoId: i.productoId, cantidad: i.cantidad, precio: total / items.reduce((s, x) => s + x.cantidad, 0) })) });
+      }
       ventas.push(venta);
       auditar('SALE_CREATED', { saleId: venta.id, total: total.toFixed(2) });
       return { ...venta };
     },
-    async anotarFiado({ cliente, monto }) {
-      escrituras.push('anotarFiado');
-      const f = { id: `f${fiados.length + 1}`, cliente, monto };
-      fiados.push(f);
-      return { id: f.id };
+    async buscarCliente(n) {
+      const c = clientes.find((x) => mismo(x.nombre, n));
+      return c ? { ...c } : null;
     },
-    async leerFiado(id) {
-      const f = fiados.find((x) => x.id === id);
-      return f ? { ...f } : null;
+    async leerCliente(cid) {
+      const c = clientes.find((x) => x.id === cid);
+      return c ? { ...c } : null;
+    },
+    async leerVenta(vid) {
+      const v = ventas.find((x) => x.id === vid);
+      return v ? structuredClone(v) : null;
     },
     async ventasDeHoy() {
       return { total: ventas.reduce((s, v) => s + v.total, 0), cantidad: ventas.length };

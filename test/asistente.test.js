@@ -28,9 +28,9 @@ test('asistente: los cuatro comandos de punta a punta, con «sí» antes de cada
   const { asistente, nortex, calls, tracePath } = armar(t, [
     { tool: 'agregar_producto', args: { nombre: 'Gaseosa Roja 500ml', precio: 25, stock_inicial: 24 } },
     { tool: 'registrar_venta', args: { items: [{ producto: 'Gaseosa Roja 500ml', cantidad: 3 }], forma_pago: 'efectivo' } },
-    { tool: 'anotar_fiado', args: { cliente: 'Cliente Sintético Uno', monto: 150 } },
+    { tool: 'anotar_fiado', args: { cliente: 'Cliente Sintético Uno', items: [{ producto: 'Gaseosa Roja 500ml', cantidad: 2 }] } },
     { tool: 'ventas_de_hoy', args: {} },
-  ]);
+  ], { nortex: nortexFalso({ clientes: [{ id: 'c1', nombre: 'Cliente Sintético Uno', limite: 500, deuda: 0 }] }) });
 
   let r = await asistente.decir('Agregá el producto Gaseosa Roja 500ml a C$25 con 24 unidades');
   assert.equal(r.texto, 'Voy a agregar Gaseosa Roja 500ml a C$25.00 con 24 unidades. ¿Confirma? (sí/no)');
@@ -44,20 +44,22 @@ test('asistente: los cuatro comandos de punta a punta, con «sí» antes de cada
   r = await asistente.decir('Sí, dale');
   assert.equal(r.texto, 'Listo. Venta registrada: factura F-0001 por C$75.00.');
 
-  r = await asistente.decir('Anotá un fiado de C$150 a Cliente Sintético Uno');
+  // 087: el fiado es una venta al crédito (cliente + producto), no un monto suelto.
+  r = await asistente.decir('Fiale 2 Gaseosa Roja 500ml a Cliente Sintético Uno');
+  assert.equal(r.texto, 'Voy a anotar un fiado a Cliente Sintético Uno: 2 Gaseosa Roja 500ml a C$25.00. Son C$50.00 al crédito. Hoy debe C$0.00 y quedará debiendo C$50.00. ¿Confirma? (sí/no)');
   r = await asistente.decir('si');
-  assert.equal(r.texto, 'Listo. Fiado de C$150.00 anotado a Cliente Sintético Uno.');
+  assert.equal(r.texto, 'Listo. Fiado anotado a Cliente Sintético Uno: factura F-0002 por C$50.00. Ahora debe C$50.00.');
 
   r = await asistente.decir('¿Cuánto vendí hoy?');
-  assert.equal(r.texto, 'Hoy lleva C$75.00 en 1 venta.');
+  assert.equal(r.texto, 'Hoy lleva C$125.00 en 2 ventas.');
 
-  assert.deepEqual(nortex.escrituras, ['crearProducto', 'registrarVenta', 'anotarFiado']);
+  assert.deepEqual(nortex.escrituras, ['crearProducto', 'registrarVenta', 'registrarVenta']);
   // Confirmar no llama al modelo: 4 comandos = 4 llamadas, todas asentadas.
   assert.equal(calls.length, 4);
   assert.equal(readTrace(tracePath).length, 4);
 });
 
-test('asistente: cada llamada manda solo las 4 herramientas activas y un max_tokens acotado', async (t) => {
+test('asistente: cada llamada manda solo las herramientas activas y un max_tokens acotado', async (t) => {
   const { asistente, calls } = armar(t, [{ content: 'Buenas.' }]);
   await asistente.decir('Hola');
   const body = calls[0].body;
@@ -68,13 +70,16 @@ test('asistente: cada llamada manda solo las 4 herramientas activas y un max_tok
 });
 
 test('asistente: «no» cancela y otra frase descarta la acción pendiente, sin escribir', async (t) => {
-  const venta = { tool: 'anotar_fiado', args: { cliente: 'Cliente Uno', monto: 50 } };
-  const { asistente, nortex } = armar(t, [venta, venta, { content: 'De nada.' }, { content: '¿Sí a qué?' }]);
+  const venta = { tool: 'anotar_fiado', args: { cliente: 'Cliente Uno', items: [{ producto: 'Jabón', cantidad: 5 }] } };
+  const { asistente, nortex } = armar(t, [venta, venta, { content: 'De nada.' }, { content: '¿Sí a qué?' }], {
+    nortex: nortexFalso({ productos: [{ id: 'p1', nombre: 'Jabón', precio: 10, stock: 20, unidad: 'unidad' }], clientes: [{ id: 'c1', nombre: 'Cliente Uno', limite: 500, deuda: 0 }] }),
+  });
 
-  await asistente.decir('Anotá un fiado de C$50 a Cliente Uno');
+  assert.match((await asistente.decir('Fiale 5 jabones a Cliente Uno')).texto, /Son C\$50\.00 al crédito\..*¿Confirma\?/);
   assert.equal((await asistente.decir('no')).texto, 'Cancelado. No hice ningún cambio.');
 
-  await asistente.decir('Anotá un fiado de C$50 a Cliente Uno');
+  await asistente.decir('Fiale 5 jabones a Cliente Uno');
+  assert.notEqual(asistente.pendiente, null);
   await asistente.decir('gracias'); // ni sí ni no: se descarta
   assert.equal(asistente.pendiente, null);
   // Un «sí» suelto, sin nada pendiente, no ejecuta nada: va al modelo como cualquier frase.
