@@ -1,6 +1,6 @@
 # MuseNortex
 
-**El asistente personal de los negocios de Nortex.** Un asistente de voz en español que no solo responde: **ejecuta** el trabajo del negocio. Proyecto individual de Noel Pineda para el hackatón **Muse Ember** de Meta (Cerebral Valley), corriendo íntegramente sobre **Muse Ember vía Meta Model API**.
+**El asistente personal de los negocios de Nortex.** Un asistente en español que no solo responde: **ejecuta** el trabajo del negocio. Hoy entra texto (por ejemplo, el dictado del teléfono); no hay voz propia. Proyecto individual de Noel Pineda para el hackatón **Muse Ember** de Meta (Cerebral Valley), corriendo íntegramente sobre **Muse Ember vía Meta Model API**.
 
 > **Estado (2026-11-24):** la ruta de escritura contra el tenant Demo (API de Nortex con la sesión del Demo) **corrió de verdad**: alta de 9 productos desde la factura sintética, 1 por texto dictado y una primera venta guiada, todo releído por ID. **La lectura con el modelo sigue BLOQUEADA**: no hay llave de la Meta Model API, así que en esa corrida la foto y la frase las «leyó» un guion fijo (`--modelo-guion`), no Muse Ember. **Todavía no se hizo ninguna llamada viva a Ember.**
 
@@ -12,7 +12,7 @@ El evento exige «new work only». Por eso se separa con claridad:
 
 ### Plataforma previa (NO es trabajo del hackatón)
 
-**Nortex** es el SaaS de Noel Pineda, anterior al hackatón: facturación electrónica DGI, inventario, fiado/cuentas por cobrar y caja. Vive en su propio repositorio y **no forma parte de esta entrega**. El asistente se conecta a Nortex desde afuera, por su **MCP público** (`https://mcp.somosnortex.com/mcp`) y su API. Nortex se acredita como plataforma preexistente.
+**Nortex** es el SaaS de Noel Pineda, anterior al hackatón: facturación electrónica DGI, inventario, fiado/cuentas por cobrar y caja. Vive en su propio repositorio y **no forma parte de esta entrega**. El asistente se conecta a Nortex desde afuera, por su **API HTTP** con la sesión del tenant Demo (`src/nortex-api.js`). El repo trae además un cliente de solo lectura para el **MCP público** de Nortex (`https://mcp.somosnortex.com/mcp`), pero el asistente no lo usa: hoy solo lo ejercita la comprobación de transporte. Nortex se acredita como plataforma preexistente.
 
 ### Trabajo nuevo (construido durante la ventana del hackatón, 2026-11-23 → 2026-12-02)
 
@@ -20,15 +20,18 @@ El evento exige «new work only». Por eso se separa con claridad:
 
 ## Qué hace el asistente
 
-- **Voz en español, con voseo.** El dueño le habla como le habla a un empleado de confianza.
-- **Ejecuta acciones, con confirmación del dueño:** agregar productos, registrar ventas, anotar fiados y **configurar el negocio en el alta**. Nada se escribe sin el «sí» del dueño.
-- **Mata el cuello de botella de la activación:** en el alta, el dueño dicta su negocio y sus primeros productos; el asistente los carga y lo deja vendiendo, sin formularios.
-- **Resumen de la mañana:** cuánto se vendió, qué se está acabando, qué se vende más.
-- **Memoria por negocio:** recuerda el contexto de cada negocio entre conversaciones.
+- **En español, por texto.** El dueño escribe (o dicta con el teclado del teléfono) lo que le diría a un empleado de confianza.
+- **Ejecuta acciones, con confirmación del dueño:** agregar productos, registrar ventas, registrar gastos de caja y anotar fiados. Nada se escribe sin el «sí» del dueño, y solo en el tenant Demo.
+- **Alta de productos sin formularios:** el dueño manda la foto de una factura de compra o dicta un producto; el asistente propone, y con el «sí» los carga y lo guía en su primera venta.
+- **Resumen del día:** ventas, gastos, fiado y caja, cuadrado contra los registros de Nortex.
 
 ### Razón económica
 
-Muse Ember cuesta **US$0,10 por millón de tokens de entrada** y **US$0,50 por millón de tokens de salida**. A esas tarifas, atender a cada negocio cuesta centavos: un asistente que hace el trabajo es viable incluso para una pulpería.
+Muse Ember cuesta **US$0,10 por millón de tokens de entrada** y **US$0,50 por millón de tokens de salida**. A esas tarifas (las que usa `src/budget.js` para medir), atender a cada negocio cuesta centavos: el arco completo de 2026-11-27 (alta, venta, gasto, fiado y resumen; llamadas 7 a 11 del registro de gasto) costó US$0,003148 en total.
+
+### Registro público de gasto
+
+`registro-gasto.jsonl` es la traza real de **todas** las llamadas a la Meta Model API hechas durante el evento (una línea por llamada, tal como la escribió el cliente medido) y `registro-gasto.md` es su resumen, regenerado con `src/gasto.js`. A la fecha: **15 llamadas, todas a `muse-ember-1.0`, US$0,007925 acumulado** de un tope de US$8. Las llamadas 1 a 11 (2026-11-27) son del código de este repo; las 12 a 15 (2026-11-30 UTC) son de corridas reales del alta por foto hechas con una rama posterior (trabajo 118), cuyo código no está en esta versión.
 
 ## Estructura
 
@@ -173,6 +176,7 @@ Sin `META_MODEL_API_KEY` la corrida se niega (`BLOCKED`, código 3). Con `--mode
 
 ## Lo que todavía NO hace
 
-- La lectura real de la foto de una factura con Muse Ember está sin probar (las frases dictadas sí corrieron en vivo).
+- La lectura de la foto de una factura con el Muse Ember real: en esta versión pide la herramienta forzada (`tool_choice` con `proponer_productos`) y Ember la rechaza con HTTP 400 («only "auto" is supported for tool_choice»), así que el paso de la foto no pasa contra la API real; con `--modelo-guion` sí corre. Las frases dictadas sí corrieron en vivo.
 - Voz como audio: hoy entra texto (el dictado del teléfono); no hay transcripción propia.
 - Abonos a un fiado, alta de clientes, fiado de un monto suelto sin producto, resumen de la mañana y memoria por negocio.
+- `stock_bajo`, `productos_top` y `configurar_negocio_alta` existen solo como esquemas en `src/tools.js`: no tienen ejecutor y el asistente no se los ofrece al modelo.

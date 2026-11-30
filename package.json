@@ -1,7 +1,7 @@
 {
   "name": "musenortex",
   "version": "0.1.0",
-  "description": "MuseNortex: asistente de voz en español para los negocios de Nortex, sobre Muse Ember (hackatón Muse Ember, Meta).",
+  "description": "MuseNortex: asistente en español (por texto) para los negocios de Nortex, sobre Muse Ember (hackatón Muse Ember, Meta).",
   "private": true,
   "type": "module",
   "engines": {
